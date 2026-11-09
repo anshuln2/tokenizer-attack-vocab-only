@@ -26,6 +26,20 @@ requires-python = ">=3.12"
 readme = "README.md"
 license = {text = "MIT"}
 
+# Install independently with `uv pip install --group bilingual`; the paper's
+# dependencies above require a different tokenizers package and environment.
+[dependency-groups]
+bilingual = [
+    "tokenizers==0.21.4",
+    "click>=8.1,<9",
+    "tqdm>=4.66.4,<5",
+    "pysimdjson>=6.0.2,<8",
+    "sentencepiece>=0.2,<0.3",
+    "numpy>=1.26.4,<3",
+    "scipy>=1.13,<2",
+    "matplotlib>=3.8.4,<4",
+]
+
 [tool.pdm]
 distribution = false
 

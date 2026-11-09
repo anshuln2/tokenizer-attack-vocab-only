@@ -45,10 +45,9 @@ DEFAULT_NUM_BYTES = 10**9
     default=DEFAULT_NUM_BYTES
 )
 def main(experiment_dir: str, lang_code: str, corpus_dir: str, model_name: str, num_bytes: int):
-    corpus_dir = Path(corpus_dir)
-    experiment_dir = Path(experiment_dir)
+    corpus_dir = Path(corpus_dir).resolve()
+    experiment_dir = Path(experiment_dir).resolve()
     lang_dir = lang_code if num_bytes == DEFAULT_NUM_BYTES else f'{lang_code}/{"{:.0e}".format(num_bytes).replace("e+", "e")}'
-    os.chdir('/gscratch/xlab/alisaliu/hack-tokenizers')
 
     print(f'We will dump frequencies in {experiment_dir}/{lang_dir}...')
 

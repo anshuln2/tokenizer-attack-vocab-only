@@ -11,13 +11,15 @@ from typing import Dict, List, Optional, Tuple
 import simdjson as json
 import tqdm.auto as tqdm
 from sentencepiece import SentencePieceProcessor
+# Conservative defaults for a shared cluster; callers can set a job-sized limit.
+os.environ.setdefault('RAYON_NUM_THREADS', '1')
+os.environ.setdefault('TOKENIZERS_PARALLELISM', 'false')
 from tokenizers.models import BPE
 
 from tokenizers import Tokenizer, pre_tokenizers
 from tokenizers.pre_tokenizers import Digits, ByteLevel
 from tokenizers.trainers import BpeTrainer
 from constants import LLM_LANGS
-from llm_tokenizer_configs import LLM_NORMALIZERS, LLM_PRETOKENIZERS
 
 
 
@@ -50,18 +52,24 @@ def read_merges_txt(path_to_txt):
     return merges
 
 
-def train_tokenizer_or_dump_frequencies(text_files: str, model_name=None):
+def train_tokenizer_or_dump_frequencies(
+    text_files, model_name=None, *, vocab_size=30000,
+):
     tokenizer = Tokenizer(BPE(unk_token="[UNK]"))
-    trainer = BpeTrainer(special_tokens=["[UNK]"], show_progress=True)
+    trainer = BpeTrainer(
+        vocab_size=vocab_size, special_tokens=["[UNK]"], show_progress=True,
+    )
 
     if not model_name:
         tokenizer.pre_tokenizer = pre_tokenizers.Sequence(
             [
-                Digits(),
+                Digits(individual_digits=False),
                 ByteLevel(add_prefix_space=False, trim_offsets=True, use_regex=True),
             ]
         )
     else:
+        # Older paper wheels can train without supporting every newer LLM config.
+        from llm_tokenizer_configs import LLM_NORMALIZERS, LLM_PRETOKENIZERS
         print(f'Using config of {model_name}')
         if model_name in LLM_NORMALIZERS:
             tokenizer.normalizer = LLM_NORMALIZERS[model_name]
@@ -113,23 +121,43 @@ def is_valid_unicode(data):
         return False
 
 
-def truncate_file(filename, wanted_filesize):
+def truncate_file(filename, wanted_filesize, output_filename=None):
     """
-    This truncates filename to wanted_filesize. Note this overwrites filename!!
+    Cut a UTF-8 file at the next character boundary (at most 3 extra bytes).
+
+    Without output_filename, modify the source in place for legacy callers.
+    With output_filename, copy only the prefix and leave the source untouched.
     """
-    if os.path.getsize(filename) < wanted_filesize:
+    filesize = os.path.getsize(filename)
+    if wanted_filesize < 0 or filesize < wanted_filesize:
         raise ValueError("File is already smaller than desired filesize")
 
-    # adjust wanted_filesize to the next valid unicode character
-    with open(filename, "rb") as f:
-        f.seek(wanted_filesize)
-        data = f.read(1)
-        while data and not is_valid_unicode(data):
-            data = f.read(1)
-            wanted_filesize += 1
+    if output_filename is not None:
+        if Path(filename).resolve() == Path(output_filename).resolve():
+            raise ValueError('Output prefix must differ from the source')
+        with open(filename, 'rb') as source, open(output_filename, 'wb') as output:
+            remaining = wanted_filesize
+            while remaining:
+                chunk = source.read(min(remaining, 1024 * 1024))
+                if not chunk:
+                    raise ValueError('Source shortened while copying prefix')
+                output.write(chunk)
+                remaining -= len(chunk)
+            for _ in range(3):
+                byte = source.read(1)
+                if not byte or byte[0] & 0xC0 != 0x80:
+                    break
+                output.write(byte)
+                wanted_filesize += 1
+        return wanted_filesize
 
-    with open(filename, "r+", encoding="utf-8") as fin:
-        fin.truncate(wanted_filesize)
+    with open(filename, "r+b") as f:
+        f.seek(wanted_filesize)
+        byte = f.read(1)
+        while byte and byte[0] & 0xC0 == 0x80:
+            wanted_filesize += 1
+            byte = f.read(1)
+        f.truncate(wanted_filesize)
 
     return wanted_filesize
 
