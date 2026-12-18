@@ -1,0 +1,49 @@
+{
+  "settings": {
+    "seeds": [
+      7301,
+      7302,
+      7303,
+      7304,
+      7305,
+      7306,
+      7307,
+      7308,
+      7309,
+      7310
+    ],
+    "workers": 10,
+    "synthetic": {
+      "merges": 24,
+      "etas": [
+        0.001,
+        0.01,
+        1.0
+      ],
+      "checkpoints": [
+        500,
+        1000,
+        2000
+      ]
+    },
+    "redpajama": {
+      "merges": 128,
+      "eta": 1.0,
+      "sample_seed": 18471,
+      "small": 1000,
+      "large": 5000,
+      "checkpoints": [
+        25,
+        50,
+        100,
+        200
+      ]
+    }
+  },
+  "sha256": {
+    "redpajama_copies_1000.npz": "5aaa8179cd833894123bf6a6a9f1772d10095b3688210348e4760f2b0590045a",
+    "redpajama_independent_1000.npz": "bb4f58d0a7bce0447902559092b300d41f66e5686276c68c52e1b6f7126fe331",
+    "redpajama_independent_5000.npz": "b10a45a311cfd30a0ae893de69ce097ce8664c9689edeebf8633a1c4281eae57",
+    "synthetic.npz": "ed00055aa8c4c2a99f66fc554573db4d1ec8a71309e4f0b39e64b58511dc63a4"
+  }
+}

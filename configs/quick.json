@@ -1,0 +1,17 @@
+{
+  "seeds": [7301, 7302],
+  "workers": 2,
+  "synthetic": {
+    "merges": 24,
+    "etas": [0.001, 0.01, 1.0],
+    "checkpoints": [2, 5, 10]
+  },
+  "redpajama": {
+    "merges": 24,
+    "eta": 1.0,
+    "sample_seed": 18471,
+    "small": 100,
+    "large": 300,
+    "checkpoints": [2, 5, 10]
+  }
+}

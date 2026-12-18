@@ -1,0 +1,223 @@
+{
+  "dataset": "RedPajama-Data-1T",
+  "repository": "https://huggingface.co/datasets/togethercomputer/RedPajama-Data-1T",
+  "revision": "398f92572e94f4793e41c22ab7ea2a788d9e7de4",
+  "version": "v1.0.0",
+  "selection": "Bounded shard ranges. English Wikipedia only. Complete nonempty records retained, deduplicated per source by text SHA-256 and metadata ID.",
+  "window_note": "Capacity before further sampling, capped at 24 nonoverlapping 256-byte windows per record.",
+  "domains": {
+    "wikipedia": {
+      "file": "wikipedia.jsonl",
+      "records": 7225,
+      "text_bytes": 23403348,
+      "jsonl_bytes": 25094277,
+      "sha256": "e95ffe5d4c08897b40bb4b0e168ef05a2039a6b109d5675a77eb6cb0d4d1d5c8",
+      "duplicates_removed": 0,
+      "capped_256_byte_windows": 54950,
+      "index": {
+        "url": "https://huggingface.co/datasets/togethercomputer/RedPajama-Data-1T/resolve/398f92572e94f4793e41c22ab7ea2a788d9e7de4/urls/wikipedia.txt",
+        "sha256": "f8df2ecebc19477d8da73f171dd08fdca1511870161e05df743929bd56e2ab4a"
+      },
+      "ranges": [
+        {
+          "url": "https://data.together.xyz/redpajama-data-1T/v1.0.0/wikipedia/wiki.jsonl",
+          "start": 18000000000,
+          "bytes": 4194304,
+          "records": 181,
+          "sha256": "829d1b20622dc71c628c4ab70d188db92068814745a6de7f1ac5b15fafce0fc1"
+        },
+        {
+          "url": "https://data.together.xyz/redpajama-data-1T/v1.0.0/wikipedia/wiki.jsonl",
+          "start": 22000000000,
+          "bytes": 4194304,
+          "records": 667,
+          "sha256": "6f9200b85df97439b1f6b47ca25fbc62f06084b1226fa190f81528b69433198e"
+        },
+        {
+          "url": "https://data.together.xyz/redpajama-data-1T/v1.0.0/wikipedia/wiki.jsonl",
+          "start": 26000000000,
+          "bytes": 4194304,
+          "records": 1187,
+          "sha256": "695bb5a4890a2aabcc39388f780b0c2223cc2957c8ed6dae9eb01650546093a0"
+        },
+        {
+          "url": "https://data.together.xyz/redpajama-data-1T/v1.0.0/wikipedia/wiki.jsonl",
+          "start": 30000000000,
+          "bytes": 4194304,
+          "records": 1614,
+          "sha256": "a54431a25468ee3740880a33b254d15228b83be44a3c817fadf4b7293b179232"
+        },
+        {
+          "url": "https://data.together.xyz/redpajama-data-1T/v1.0.0/wikipedia/wiki.jsonl",
+          "start": 34000000000,
+          "bytes": 4194304,
+          "records": 1807,
+          "sha256": "de19cb40af56273d1bd41c53013eb28b3a83bb92262407987b3b12ea83856ad7"
+        },
+        {
+          "url": "https://data.together.xyz/redpajama-data-1T/v1.0.0/wikipedia/wiki.jsonl",
+          "start": 38000000000,
+          "bytes": 4194304,
+          "records": 1769,
+          "sha256": "cafcde60eba85e68a8e863a39a32e39a8a2052cbc1ddbfad34c65f98ab765812"
+        }
+      ]
+    },
+    "github": {
+      "file": "github.jsonl",
+      "records": 3234,
+      "text_bytes": 21481096,
+      "jsonl_bytes": 24869085,
+      "sha256": "8c05b5e7a3fcafa6f1793a872a512ba4063631cc56e9666c630221eafa39398a",
+      "duplicates_removed": 53,
+      "capped_256_byte_windows": 33135,
+      "index": {
+        "url": "https://huggingface.co/datasets/togethercomputer/RedPajama-Data-1T/resolve/398f92572e94f4793e41c22ab7ea2a788d9e7de4/urls/github.txt",
+        "sha256": "8c90fde1ea6fe0200eac9ef31deb5bc88403c812127267b373a75a9e5bd3fca9"
+      },
+      "ranges": [
+        {
+          "url": "https://data.together.xyz/redpajama-data-1T/v1.0.0/github/filtered_82a9a647b0eb4eb080d7ac15a13c765b.sampled.jsonl",
+          "start": 0,
+          "bytes": 4194304,
+          "records": 414,
+          "sha256": "2a611f76601a7fcb3dc4c3dd983a1c01a6a30c2223990947e1a409903c2c329d"
+        },
+        {
+          "url": "https://data.together.xyz/redpajama-data-1T/v1.0.0/github/filtered_791ed086a57f4879bb1596bed6d37bb3.sampled.jsonl",
+          "start": 0,
+          "bytes": 4194304,
+          "records": 527,
+          "sha256": "629d475e67afbb9bf594346261eb4045f7bc186c1b3ee4be3c367615088951cb"
+        },
+        {
+          "url": "https://data.together.xyz/redpajama-data-1T/v1.0.0/github/filtered_3cc6cab9266746a6befa23648aa43119.sampled.jsonl",
+          "start": 0,
+          "bytes": 4194304,
+          "records": 662,
+          "sha256": "94b94f96514ac9750f8e52835f02334ecbf4065480c479ce47a57098ab533286"
+        },
+        {
+          "url": "https://data.together.xyz/redpajama-data-1T/v1.0.0/github/filtered_fc817e4c16494957bcb89b166e91434f.sampled.jsonl",
+          "start": 0,
+          "bytes": 4194304,
+          "records": 673,
+          "sha256": "05b828266ee15753bebfd9f9c0c0d2aa9ac3a2e8aba1f89cafe254d979e630ac"
+        },
+        {
+          "url": "https://data.together.xyz/redpajama-data-1T/v1.0.0/github/filtered_7b5cc18857a34a0981b54f082de55cf8.sampled.jsonl",
+          "start": 0,
+          "bytes": 4194304,
+          "records": 428,
+          "sha256": "d7b0c1cf260fc518c0636b4b6e1265bfa4e929c13a68b707d7b10ffefa3090ad"
+        },
+        {
+          "url": "https://data.together.xyz/redpajama-data-1T/v1.0.0/github/filtered_4ff3604761614a3db550ef758e6457b5.sampled.jsonl",
+          "start": 0,
+          "bytes": 4194304,
+          "records": 530,
+          "sha256": "e4b683a912e6d0764692158f08d241fb196d3ad5c7d113961d47bd6d125b290a"
+        }
+      ]
+    },
+    "arxiv": {
+      "file": "arxiv.jsonl",
+      "records": 1565,
+      "text_bytes": 94933696,
+      "jsonl_bytes": 99602135,
+      "sha256": "2b15ff6c2ee1b009ade3878690356ebee2bd688cbb09e6c98967666171d48e04",
+      "duplicates_removed": 2,
+      "capped_256_byte_windows": 37291,
+      "index": {
+        "url": "https://huggingface.co/datasets/togethercomputer/RedPajama-Data-1T/resolve/398f92572e94f4793e41c22ab7ea2a788d9e7de4/urls/arxiv.txt",
+        "sha256": "f6eaf3bce82f31a620a5679d6ed34552b3f5b0d2f12b1c4beeb21c767639b30d"
+      },
+      "ranges": [
+        {
+          "url": "https://data.together.xyz/redpajama-data-1T/v1.0.0/arxiv/arxiv_400748d3-0076-4a04-8a1c-6055ba0b5a2d.jsonl",
+          "start": 0,
+          "bytes": 8388608,
+          "records": 127,
+          "sha256": "e35a335c3877cfdca1a7cd86d2644ff1b947b49dde32038013938a419e21ede5"
+        },
+        {
+          "url": "https://data.together.xyz/redpajama-data-1T/v1.0.0/arxiv/arxiv_0de84cfc-c080-471f-b139-1bf061db4feb.jsonl",
+          "start": 0,
+          "bytes": 8388608,
+          "records": 138,
+          "sha256": "a8680fbd3e5c73e0c72846c4a0e90ffa4be6cad14dc657ac6aa241e6028ec48b"
+        },
+        {
+          "url": "https://data.together.xyz/redpajama-data-1T/v1.0.0/arxiv/arxiv_6719ecd2-fe34-4078-a584-320d921cbf6f.jsonl",
+          "start": 0,
+          "bytes": 8388608,
+          "records": 136,
+          "sha256": "eaae9df61f17db7a0b435f940d3504dccd803cfbb351bc11026981c107a4b7f5"
+        },
+        {
+          "url": "https://data.together.xyz/redpajama-data-1T/v1.0.0/arxiv/arxiv_c6b43cda-ca5c-4855-9c08-0f8264cab1af.jsonl",
+          "start": 0,
+          "bytes": 8388608,
+          "records": 133,
+          "sha256": "aa86af03028942e88c0dbd86ba0cc30dd4411fef2f4ec85b727b7ae2a085178d"
+        },
+        {
+          "url": "https://data.together.xyz/redpajama-data-1T/v1.0.0/arxiv/arxiv_d41edf9f-0ebb-4866-b3fe-50785746b36b.jsonl",
+          "start": 0,
+          "bytes": 8388608,
+          "records": 136,
+          "sha256": "6f3431890725d026602a3db520aa69c916e4c54b31b32882b3b71493f2e61acb"
+        },
+        {
+          "url": "https://data.together.xyz/redpajama-data-1T/v1.0.0/arxiv/arxiv_29fd3d99-53fb-43e2-a4a5-2fd01bf77258.jsonl",
+          "start": 0,
+          "bytes": 8388608,
+          "records": 139,
+          "sha256": "3afedb352a3f0fdc40296752dbc4c7b084f3c6bf55bcccb732095bdb6b41d1ef"
+        },
+        {
+          "url": "https://data.together.xyz/redpajama-data-1T/v1.0.0/arxiv/arxiv_7b26046f-7c8d-405b-911b-df51e1a069fa.jsonl",
+          "start": 0,
+          "bytes": 8388608,
+          "records": 133,
+          "sha256": "f1b9a0d514e8cdd449a48e826b52a5d46efbdddcbcaacf4765d7d1f008d9e1d6"
+        },
+        {
+          "url": "https://data.together.xyz/redpajama-data-1T/v1.0.0/arxiv/arxiv_d386838c-a51e-4839-9f27-8495b2466e49.jsonl",
+          "start": 0,
+          "bytes": 8388608,
+          "records": 142,
+          "sha256": "1c24f3286cf8b1f8e0dcbf61bb46a8aff0949cfbdfa3157d9792bdb6d7f5cb01"
+        },
+        {
+          "url": "https://data.together.xyz/redpajama-data-1T/v1.0.0/arxiv/arxiv_1982fb29-c4ed-4dd3-855c-666e63bc62d9.jsonl",
+          "start": 0,
+          "bytes": 8388608,
+          "records": 112,
+          "sha256": "975dfae02f79f570d871ae5a962dda0278e746f5576e4197de808304df39214c"
+        },
+        {
+          "url": "https://data.together.xyz/redpajama-data-1T/v1.0.0/arxiv/arxiv_92ec488a-287d-4bf0-977b-6998cf0cf476.jsonl",
+          "start": 0,
+          "bytes": 8388608,
+          "records": 131,
+          "sha256": "1c8fb4e3dc70adc05008e1076736b4e87706161a1b2fd027b1b4501c4023febb"
+        },
+        {
+          "url": "https://data.together.xyz/redpajama-data-1T/v1.0.0/arxiv/arxiv_8232f276-9e3f-463a-9350-362de1b501d1.jsonl",
+          "start": 0,
+          "bytes": 8388608,
+          "records": 123,
+          "sha256": "c9959efc5f58c5671ffade4e33cfec1b5ea839e8614a621c21f9a756c8aaecb8"
+        },
+        {
+          "url": "https://data.together.xyz/redpajama-data-1T/v1.0.0/arxiv/arxiv_a2b4cb3d-bea3-478e-82a2-77c00a827250.jsonl",
+          "start": 0,
+          "bytes": 8388608,
+          "records": 115,
+          "sha256": "e4b1067c5a48be2ab97cdf94b739f9c01bf755b1f40fa33ea3292faaf20c1c5b"
+        }
+      ]
+    }
+  }
+}
