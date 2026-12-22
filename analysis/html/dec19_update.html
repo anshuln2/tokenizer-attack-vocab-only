@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dec 19 update · BPE mixture recovery</title>
+<style>
+  body{margin:1.6em auto;max-width:1180px;padding:0 2%;background:#f0f5f8;color:#16354b;font:16px/1.52 system-ui}
+  h1,h2,h3,p{margin:.5em 0;line-height:1.35}
+  p{max-width:96ch}
+  small{color:#425c71}
+  a,b{color:#076962}
+  header{margin-bottom:14px}
+  header nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  header nav a{text-decoration:none;background:white;border:1px solid #ccdce3;border-radius:7px;padding:4px 10px;font-size:14px}
+  section{background:white;border-radius:12px;margin:16px 0;padding:18px;overflow:auto}
+  button,select{font:inherit;margin:2px;padding:5px 11px;border:1px solid #ccdce3;background:white;color:#086b61;border-radius:7px;cursor:pointer}
+  button[aria-pressed=true]{color:white;background:#086b61}
+  img{width:100%;display:block}
+  .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+  @media(max-width:860px){.pair{grid-template-columns:1fr}}
+  table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;text-align:right;font-size:15px;margin-top:10px}
+  td,th{padding:6px 8px;border-bottom:1px solid #d5e1e7}
+  th{color:#3e596b}
+  td:first-child,th:first-child{text-align:left;white-space:nowrap}
+  tr.group{border-top:2px solid #adbdc6}
+  tr.hl{background:#e7f6f3}
+  tr.warn{background:#fff4ee}
+  .note{background:#f5f9fb;border-left:3px solid #086b61;padding:10px 14px;border-radius:0 8px 8px 0;margin-top:12px}
+  .note.open{border-left-color:#c66517;background:#fff8f2}
+  /* Original noise_vocab.js styles */
+  #explore{overflow:visible}
+  .tri{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;font-weight:700}
+  .tri svg{width:100%}
+  #tick{width:100%;accent-color:#007268}
+  #number{font:inherit;width:75px}
+  #controls{position:sticky;top:0;background:white;padding:8px 0;border-bottom:1px solid #ddd;z-index:2}
+  .scroll{overflow:auto}
+  #heat td,#heat th{text-align:center;font-size:13px;padding:4px}
+  #heat th:not(:first-child){writing-mode:vertical-rl;transform:rotate(180deg);height:45px}
+  code{display:inline-block;border-radius:4px;padding:2px 5px;margin:2px;background:#edf2f7;font-size:14px}
+  .lost code{background:#ffede4;color:#923516}
+  .extra code{background:#d9f4ee;color:#075749}
+  #diff td,#diff th{text-align:left}
+  /* Original search_simplex.js styles */
+  #plots{display:grid;grid-template-columns:repeat(3,minmax(240px,1fr));text-align:center;margin-top:14px}
+  #plots svg{display:block;width:100%}
+  #scale{display:flex;max-width:540px;margin:10px auto}
+  #scale span{flex:1;text-align:center;font-size:14px;padding:3px 0}
+  #budget{width:80%;accent-color:#007568}
+  #count{margin-left:10px}
+  @media(max-width:760px){#plots{grid-template-columns:1fr}}
+  .ov-wrap{max-width:520px;margin:8px auto}
+  #m-chart{width:100%;height:410px;display:block;cursor:crosshair}
+</style>
+</head>
+<body>
+<header>
+  <small>BPE MIXTURE RECOVERY · COLLATED UPDATE · TARGET: 50% GARDEN / 30% SAILING / 20% WEATHER</small>
+  <h1>Dec 19 update</h1>
+  <nav>
+    <a href="#sec-lr">1 · α trajectories, LR &amp; annealing</a>
+    <a href="#sec-noise">2 · Sampling noise vs. exact weights</a>
+    <a href="#sec-ga">3 · Vocab overlap &amp; genetic search</a>
+    <a href="#sec-q1">4 · Late (M, V) &amp; averaging</a>
+    <a href="#sec-q2">5 · |V* \ V| vs. α &amp; checkpoints</a>
+    <a href="#sec-app">6 · Appendix: RedPajama (128 merges)</a>
+  <!-- ZO:nav --><a href="#zo-path">Trajectories</a> <a href="#all-visits">Vocabulary recovery</a> <a href="#zo-field">Probe directions</a> <a href="#zo-late">Time inside</a> <a href="#zo-inspect">Step inspector</a><!-- /ZO --></nav>
+</header>
+
+<!-- SECTION 1: ALPHA TRAJECTORIES, LEARNING RATE, AVERAGING & ANNEALING -->
+<section id="sec-lr">
+  <h2>1. Alpha trajectories, learning rates, running average, and annealing</h2>
+  <p>In each simplex figure below, the <b>top row</b> shows individual updates α<sub>t</sub> and the <b>bottom row</b> shows the iteration-averaged estimate from step 1 onward. Compare η = 0.01 (left) against η = 1 (right) on the same starting seed.</p>
+  <div style="margin:8px 0">
+    <small>Seed:</small>
+    <span id="lr-seeds"></span>
+  </div>
+  <div class="pair">
+    <img id="img-eta001" src="../plots/alpha_syn0.01_7304.webp" alt="Synthetic trajectories at eta = 0.01">
+    <img id="img-eta1" src="../plots/alpha_7304.webp" alt="Synthetic trajectories at eta = 1">
+  </div>
+  <p>The running average at η = 1 approaches the true mixture smoothly (<b>1.39 pp</b> MAE for V1 vs. 3.97 pp raw). A smaller learning rate (η = 0.01) avoids large jumps but escapes the starting mixture slowly (4.11 pp at step 2,000; 7.00 pp if averaged). At η = 0.001, V1 moves only 0.0024 pp/step over the last 50 steps yet ends at <b>12.28 pp</b> MAE, so a raw jump threshold cannot safely trigger early stopping.</p>
+
+  <div style="margin:14px 0 6px">
+    <button id="dyn-rates" aria-pressed="true">Learning rates (2k)</button>
+    <button id="dyn-shares" aria-pressed="false">Seed 7304 shares</button>
+    <button id="dyn-jumps" aria-pressed="false">Early-stopping jumps</button>
+    <button id="dyn-budgets" aria-pressed="false">RedPajama budgets (200)</button>
+  </div>
+  <img id="img-dyn" src="../plots/rates.webp" alt="Learning rate comparison">
+  <small id="cap-dyn">Synthetic · 24 merges · 2,000 updates · 10-seed mean MAE. Only the green curve is time-averaged.</small>
+
+<!-- ZO:intro --><h3 id="zo-path">How does α move when we only compare vocabulary overlap?</h3>
+<p>V0.5 tests two mixtures on opposite sides of the current α using the same draw. It steps toward the one missing fewer target spellings and stays still on ties. The probe radius shrinks from 6 to 2 percentage points and the step from 4 to 0.5. There is no LP. Each V0.5 update costs two BPE fits.</p>
+<p>The top row follows every update. The middle row averages all updates so far. The bottom row isolates the final 10% and restarts the color scale. Watch seed 7304 with and without sampling. The white line approximates exact matches on a 1 pp grid.</p>
+<label>Training <select class="zo-mode"><option value="sampled">Sampled</option><option value="exact">Exact</option></select></label><label> Seed <select class="zo-seed"><option >7301</option><option >7302</option><option >7303</option><option selected>7304</option><option >7305</option><option >7306</option><option >7307</option><option >7308</option><option >7309</option><option >7310</option></select></label>
+<a target="_blank" href="../plots/v05/full_synthetic_sampled_7304.webp"><img loading="lazy" data-zo="full_synthetic" src="../plots/v05/full_synthetic_sampled_7304.webp" alt="All four synthetic trajectories, running means and late steps"></a>
+<div id="all-visits">
+<a target="_blank" href="../plots/v05/visits_sampled.webp"><img loading="lazy" data-zo="visits" src="../plots/v05/visits_sampled.webp" alt="Exact vocabulary mismatch for ten seeds across all four methods"></a>
+<p>Each strip follows one seed across BPE fits. All ten seeds appear in the same order in every panel. Pale blue means all 24 target spellings match. Gold means one is missing, orange means two, and dark purple means three or more. A continuous dark band shows a run that keeps missing spellings.</p>
+<p>We verify the current mixture and its running average with full panel weights after every update. V0.5 updates every two fits. V0, V1 and V2 update every fit at η = 1. Averages exclude the initial mixture.</p>
+<p>Open individual heatmaps for <a href="../plots/v05/visits_v0.webp">V0</a> · <a href="../plots/v05/visits_v1.webp">V1</a> · <a href="../plots/v05/visits_v2.webp">V2</a> · <a href="../plots/v05/visits.webp">V0.5</a></p></div>
+<a target="_blank" href="../plots/v05/shares_sampled_7304.webp"><img loading="lazy" data-zo="shares" src="../plots/v05/shares_sampled_7304.webp" alt="Source shares, error and exact missing spellings for V0.5"></a>
+<p>Dotted lines show the original source shares. A mixture can differ from those shares and still recover all 24 spellings. The lower right plot checks the current mixture and its running average separately using full panel weights rounded to one million units.</p><!-- /ZO -->  <h3>LR annealing over 10,000 updates (10 matched seeds)</h3>
+  <p>Exponential decay (η(t) = 0.1<sup>(t−1)/9999</sup>) cuts late step-to-step movement ~9× versus fixed η = 1 (0.795 → 0.088 pp for V1), but does not improve late accuracy over fixed η = 1 and worsens the time-averaged estimate.</p>
+  <img src="../plots/annealing.webp" alt="Annealing error and jump size over 10,000 updates">
+  <div style="margin:10px 0 6px">
+    <small>10k simplex viewer:</small>
+    <span id="ann-rates"></span>
+    <span id="ann-seeds"></span>
+  </div>
+  <img id="img-ann" src="../plots/anneal_exponential_7304.webp" alt="10,000-step annealing simplex trajectories">
+  <table>
+    <thead><tr><th>Schedule (10,000 updates)</th><th>Method</th><th>Last MAE (pp)</th><th>Late MAE 9k–10k (pp)</th><th>Late jump (pp)</th><th>Time-avg MAE (pp)</th></tr></thead>
+    <tbody id="tbl-ann"></tbody>
+  </table>
+  <p><small>Full interactive views: <a href="index.html">Original simplex viewer ↗</a> · <a href="dynamics.html">Update dynamics ↗</a> · <a href="annealing.html">Annealing report ↗</a></small></p>
+</section>
+
+<!-- SECTION 2: SAMPLING NOISE VS EXACT WEIGHTS -->
+<section id="sec-noise">
+  <h2>2. Removing sampling noise converges fast to a biased fixed point</h2>
+  <p>Removing document sampling (using exact full-panel frequencies at η = 1) eliminates merge churn: <b>all 30 exact runs lock into a fixed merge list by step 14</b> (and 29/30 rounded runs, plus 1 period-2 cycle). However, <b>none of the 30 exact runs recover all 24 target spellings</b>, and accuracy degrades sharply (V1: <b>6.35 pp</b> exact vs. 3.97 pp sampled raw and <b>1.39 pp</b> sampled average).</p>
+
+  <div id="explore">
+    <div id="controls">
+      <label>Training <select id="mode"><option value="2">Exact weights</option><option value="1">Rounded weights</option><option value="0">Sampled</option></select></label>
+      <label>Seed <select id="viewseed"><option value="-1">All starts</option></select></label>
+      <label>Update <input type="number" min="1" max="2000" id="number" value="2000"></label>
+      <span id="jumps"></span>
+      <input type="range" min="1" max="2000" value="2000" id="tick" aria-label="Trajectory update">
+    </div>
+    <p id="viewnote">Loading trajectories…</p>
+    <small>○ Start &nbsp; ● Estimate at selected update &nbsp; <span style="color:#d53733">★</span> True mixture (50%, 30%, 20%). Switch Training between <b>Exact weights</b> and <b>Sampled</b> above to compare directly.</small>
+    <h3>Current estimates</h3><div class="tri"><span>V0</span><span>V1</span><span>V2</span></div><div class="tri" id="raw"></div>
+    <h3>Running averages</h3><div class="tri"><span>V0</span><span>V1</span><span>V2</span></div><div class="tri" id="avg"></div>
+    <details style="margin-top:10px">
+      <summary style="cursor:pointer;font-weight:600">Show learned vocabulary differences and 10-seed missing-spelling heatmap</summary>
+      <div id="gold" style="margin:8px 0"></div>
+      <div class="scroll"><table id="differences"><thead><tr><th>Run</th><th>α (%)</th><th>Shared</th><th>Missing from learned vocabulary</th><th>Extra learned spellings</th></tr></thead><tbody id="diff"></tbody></table></div>
+      <div class="scroll" style="margin-top:10px"><table id="heat"></table></div>
+    </details>
+  </div>
+
+  <div style="margin:16px 0 6px">
+    <button id="ns-changes" aria-pressed="true">Merge changes (blue = sampled, green = exact)</button>
+    <button id="ns-accuracy" aria-pressed="false">Estimation error (MAE)</button>
+    <button id="ns-early" aria-pressed="false">First 50 steps</button>
+  </div>
+  <img id="img-ns" src="../plots/noise_changes.webp" alt="Sampled vs exact merge changes">
+
+  <table>
+    <thead><tr><th>Training</th><th>Method</th><th>Last MAE (pp)</th><th>Avg MAE (pp)</th><th>α jump (pp)</th><th>Replay ranks changed</th><th>New spellings</th><th>Missing @2k</th></tr></thead>
+    <tbody id="tbl-ns"></tbody>
+  </table>
+
+  <div class="note">
+    <b>Why the wrong list repeats (LP slack mechanism, Exact V1 · seed 7304):</b> At update 8, LP1 returns α = (31, 18, 21)/70, which repeats the same 24 rules from update 9 onward, missing <code>sa</code> and <code>sail</code> while learning <code>ail</code> and <code>ow</code>. At rank 20, <code>ail</code> beats <code>sa</code> by 450(W − S). V1 reverses the LP inequality to prefer <code>sa</code> over <code>ail</code>, but the LP minimizes total slack across all 24 ranks: keeping this fixed point costs <b>0.00687</b> slack, requiring S ≥ W raises slack to <b>0.00833</b>, and fixing α to truth costs <b>0.01977</b>. So the slack variables permit the vocabulary constraint to stay violated and return the exact same wrong α.
+  </div>
+<!-- ZO:noise --><h3 id="zo-noise">What stops moving when we remove sampling?</h3>
+<p>On seed 7304 the noiseless V0.5 path ends at the edge with zero Sailing weight. On both 7304 and 7310 the next 986 pairs tie at five missing spellings. These runs stop because both probes look equally good. The LP methods have a different reason for stopping.</p>
+<label> Seed <select class="zo-seed"><option >7301</option><option >7302</option><option >7303</option><option selected>7304</option><option >7305</option><option >7306</option><option >7307</option><option >7308</option><option >7309</option><option >7310</option></select></label><a target="_blank" href="../plots/v05/full_synthetic_exact_7304.webp"><img loading="lazy" data-zo="exact" src="../plots/v05/full_synthetic_exact_7304.webp" alt="Noiseless paths and running means for all four methods"></a>
+<a target="_blank" href="../plots/v05/visits_exact.webp"><img loading="lazy" data-zo="" src="../plots/v05/visits_exact.webp" alt="All ten seeds with noiseless training across all four methods"></a>
+<a target="_blank" href="../plots/v05/stalls.webp"><img loading="lazy" data-zo="" src="../plots/v05/stalls.webp" alt="Where exact and sampled paths diverge on seeds 7304 and 7310"></a>
+<p>Purple dots mark probes after the final move. On the right, the sampled paths stop at the first verified hit for display. They can diverge before hitting the plateau, so this comparison cannot establish whether sampling frees a run initialized there.</p>
+<a target="_blank" href="../plots/v05/churn.webp"><img loading="lazy" data-zo="" src="../plots/v05/churn.webp" alt="Changes to alpha, native merge ranks and vocabulary per update"></a>
+<p>Each point averages per-update changes across ten seeds in a 20-fit block. For the merge and spelling panels we compare consecutive native BPE lists at the input mixtures. For V0.5 we reconstructed these lists offline using the same documents as each probe pair. Even as the sampled V0.5 steps shrink, merge ranks keep changing.</p><!-- /ZO -->  <h3>Noiseless trajectories overlaid on the iso-mismatch landscape (all 10 seeds)</h3>
+  <p>Overlaying the exact-weight trajectories on the vocabulary-mismatch contours shows that <b>0 / 30</b> runs enter the white 0-mismatch polygon — most V1 (6/10) and V2 (5/10) starts funnel into shared biased fixed points right outside its upper-left shoulder.</p>
+  <img src="../plots/simplex_exact_on_mismatch.webp" alt="Noiseless exact-weight alpha trajectories overlaid on vocabulary mismatch contours">
+
+  <h3>Piecewise-constant chambers of noiseless BPE (1 pp neighbor test)</h3>
+  <p>Evaluating exact noiseless BPE across all 5,151 points on the 1 pp simplex grid confirms that <b>V(α) is starkly piecewise constant</b>: only <b>245</b> distinct vocabularies appear, <b>74.9%</b> of 1 pp neighbor edges have exact 0 vocabulary change, and 41.0% of grid points sit strictly inside flat constant-V polygons separated by linear tie-breaking walls. Merge order M(α) is piecewise constant on a much finer scale (<b>3,144</b> distinct orders; 17.8% of 1 pp edges unchanged).</p>
+  <img src="../plots/synthetic_piecewise_constant.webp" alt="Vocabulary and merge-order jumps to 1 pp neighbors proving noiseless BPE is piecewise constant">
+
+  <h3 id="exact-field">Noiseless 1-step algorithm vector field α → T(α)</h3>
+  <p>Across 171 starting mixtures on the 5 percentage point grid, one noiseless LP1 step reduces mean absolute error relative to α* at <b>89.5%</b> of points for V0 and <b>96.5%</b> for V1 and V2. The zoom shows why a small step can be misleading. Some near-fixed updates (white dots) lie outside the exact-match region.</p>
+  <p>Each contour label gives the maximum number of missing target spellings on the lower-mismatch side. The top row shows thresholds 0, 2, 4 and 6. In the zoom, white encloses exact matches, cyan marks at most 1 missing spelling, pink at most 2 and green at most 3. Contours use a 1 percentage point grid. Both rows show the same updates.</p>
+  <img src="../plots/synthetic_exact_vector_field.webp" alt="Noiseless 1-step LP1 algorithm vector field for V0, V1, and V2 on the 5 pp simplex grid">
+  <p><small>Full interactive view: <a href="no_sampling.html">Sampling and exact weights ↗</a></small></p>
+<!-- mean LP comparison -->
+  <h3 id="mean-field">Expected 1-step LP update under sampling</h3>
+  <p>Compare each column vertically. The top row repeats the noiseless update. The bottom row averages 128 LP proposals from independent samples of 900 notes at each starting α. Each arrow starts afresh at its grid point. Thin rings in the zoom show approximate 95% uncertainty in the mean for uncapped arrows.</p>
+  <a href="../plots/lp_field/field.webp" target="_blank"><img loading="lazy" src="../plots/lp_field/field.webp" alt="Noiseless and mean sampled LP updates for V0, V1 and V2"></a>
+  <a href="../plots/lp_field/zoom.webp" target="_blank"><img loading="lazy" src="../plots/lp_field/zoom.webp" alt="Low mismatch region with uncertainty in the mean update"></a>
+  <h3 id="direction">Do the arrows point toward the white region when only one or two spellings are missing?</h3>
+<p>At all 16 such starting mixtures, the estimated mean proposals for V1 and V2 land closer to the white contour. Noiseless V1 does so at 12 and V2 at 11. V0 goes from 10 to 14. At 40/35/25, both noiseless V1 and V2 move 0.58 pp farther away. The mean steps move slightly closer, though both intervals include zero.</p>
+<a href="../plots/lp_field/direction.webp" target="_blank"><img loading="lazy" src="../plots/lp_field/direction.webp" alt="Change in distance to the white contour for each method at 16 low-mismatch inputs"></a>
+<p>We subtract the endpoint’s shortest distance to the plotted contour from the starting distance, using uncapped steps. Blue bars show pointwise 95% percentile intervals from 2,000 resamples of the 128 draws. They lie entirely above zero at 11, 14 and 12 points for V0, V1 and V2. The intervals hold the 1 pp contour grid fixed. Very small gains can depend on how the boundary is drawn.</p>
+<p>Getting closer can leave the vocabulary unchanged. For both V1 and V2, the missing count falls at just 3 of 16 inputs under either map. We check the vocabulary of the mean proposal here. Individual stochastic steps can behave differently.</p>
+  <p>At the noiseless V1 fixed point, V1 stays at 44.29 / 25.71 / 30.00%. The mean of 1,024 sampled proposals moves to 45.64 / 25.67 / 28.69%. It still misses two spellings, though 2.1% of individual proposals recover all 24. Rounding the input to 900 notes alone moves the noiseless proposal to 47.37 / 24.56 / 28.07%, so part of the shift comes from the allocation of notes.</p>
+  <p><a href="lp_mean.html#dots">Which white dots could be fixed points?</a> · <a href="lp_mean.html#trap">Individual proposals and rounding control ↗</a></p>
+<!-- end mean LP comparison -->
+</section>
+
+<!-- SECTION 3: VOCAB OVERLAP LANDSCAPE & GENETIC ALGORITHM -->
+<section id="sec-ga">
+  <h2>3. Noiseless vocabulary overlap landscape and genetic algorithm baseline</h2>
+  <p>Across all 5,151 mixtures on a 1 pp simplex grid (exact full-panel weights), overlap with the 24 learned target spellings ranges from 10 to 24. Exactly <b>41 mixtures</b> match all 24 spellings (producing 28 distinct merge orders), clustering around the true 50 / 30 / 20 mixture with mean MAE <b>2.57 pp</b> (largest shift: 42 / 33 / 25%, MAE 5.33 pp; centroid: 46.8 / 30.9 / 22.4%, MAE 2.16 pp).</p>
+
+  <div class="pair">
+    <div>
+      <div class="ov-wrap"><img src="../plots/vocab_overlap.webp" alt="Shared spellings out of 24 on the 1 pp simplex grid"></div>
+      <small>Learned target spelling overlap (out of 24) across 5,151 mixtures on the 1 pp grid.</small>
+    </div>
+    <div>
+      <img src="../plots/alpha_spread.webp" alt="Target vocabulary overlap and zoomed deviations from truth">
+      <small>Zoomed deviations from truth for the 41 vocab-matching mixtures vs. 7 known-order matches on a 0.1 pp grid.</small>
+    </div>
+  </div>
+
+  <h3>Genetic search baseline (fitness = vocabulary overlap size)</h3>
+  <p>All 1,000 genetic searches on the 1 pp grid (and all 50 on the 0.0001 pp grid) recover a 24/24 vocabulary match within 128 evaluations, reaching ~2.47–2.51 pp MAE — right at the vocabulary-only identifiability floor where all 41 exact-match mixtures tie on fitness.</p>
+  <div style="margin:8px 0">
+    <button id="coarse" aria-pressed="true">1 pp · 1,000 trials</button>
+    <button id="fine" aria-pressed="false">0.0001 pp · 50 trials</button>
+    <label style="margin-left:8px">Seed <select id="trial"></select></label>
+  </div>
+  <div id="steps">Evaluations </div>
+  <input id="budget" type="range" min="1" max="128" value="64" aria-label="Candidates evaluated"><output id="count"></output>
+  <div id="plots"></div>
+  <div id="scale"></div>
+
+  <div class="pair" style="margin-top:14px">
+    <img id="overview" src="../plots/search_winners_100.webp" alt="Winning mixtures across trials">
+    <img src="../plots/overlap_search.webp" alt="Match rates and MAE vs evaluations">
+  </div>
+  <table>
+    <thead><tr><th>Search</th><th>@16</th><th>@32</th><th>@64</th><th>@128</th><th>Evals to 50%</th><th>MAE @128</th></tr></thead>
+    <tbody id="tbl-ga"></tbody>
+  </table>
+
+  <h3>Zeroth-order descent field on exact |V* \ V(α)|</h3>
+  <p>Estimating the Gaussian-smoothed zeroth-order descent direction −∇̂<sub>σ</sub> |V* \ V(α)| on the same 5 pp grid shows why vocabulary-only search avoids LP1's fixed-point ring: at σ = 2 pp, 91% of points move closer (6% flat dead zones on wide constant-V chambers); at σ = 6 pp, <b>99%</b> point directly into the 0-mismatch basin with <b>0%</b> dead zones. However, zeroth-order still stops at the ~2.2–2.5 pp exact-overlap plateau floor and needs O(D) BPE trainings per step in D domains.</p>
+  <img src="../plots/synthetic_zo_vector_field.webp" alt="Zeroth-order descent field on exact vocabulary mismatch at sigma 2 pp and 6 pp">
+  <p><small>Full interactive view: <a href="overlap_search.html">Genetic search report ↗</a></small></p>
+<!-- ZO:field --><h3 id="zo-field">Which directions can V0.5 detect?</h3>
+<p>The Gaussian field above uses the entire grid. Here we evaluate V0.5 directly with 32 evenly spaced probe pairs at each of 171 interior points. Compare the beginning and end of its schedule. The late arrows are enlarged 8×.</p>
+<a target="_blank" href="../plots/v05/field.webp"><img loading="lazy" data-zo="" src="../plots/v05/field.webp" alt="Mean noiseless V0.5 update and frequency of tied probes at both radii"></a>
+<p>At a radius of 6 pp, all 32 pairs tied at 2 grid points. At 2 pp this happened at 49 points. Reducing the radius can leave the search with no preferred direction even outside the white contour.</p><!-- /ZO --></section>
+
+<!-- SECTION 4: LATE (M, V) SPACE & WHY RUNNING AVERAGING WORKS -->
+<section id="sec-q1">
+  <h2>4. Late (M, V) dynamics and why running averaging works</h2>
+  <p>Analyzing steps 500–2,000 across all 10 sampled η = 1 runs (15,000 transitions per method in <code>outputs/no_sampling/comparison.npz</code>) shows that sampling keeps the chain mixing across ~14,800 distinct merge orders and 225–395 vocabularies rather than trapping in a biased LP fixed point, while the stationary mean sits within 1.2–1.4 pp of truth:</p>
+  <table>
+    <thead><tr><th>Method</th><th>Unique M visited (of 15k)</th><th>Unique V visited</th><th>Exact order M* (%)</th><th>|V* \ V| = 0 (%)</th><th>Late iterate MAE (pp)</th><th>Stationary mean (G / S / W %)</th><th>MAE of stationary mean</th></tr></thead>
+    <tbody id="tbl-q1"></tbody>
+  </table>
+
+  <h3>Per-step progress Δ MAE conditioned on |V* \ V<sub>t</sub>| (10 seeds, η = 1, 20,000 steps)</h3>
+  <p>Conditioning the single-step error change Δ = MAE(α<sub>t</sub>) − MAE(α<sub>t−1</sub>) (negative = progress toward α*) on |V* \ V<sub>t</sub>| shows that <b>|V* \ V| = 0 steps give zero corrective pull</b> (reversals only fire when a winner is unobserved), while steps with |V* \ V| &ge; 2 provide the inward restoring wall:</p>
+  <table>
+    <thead><tr><th>|V* \ V<sub>t</sub>|</th><th>V1 share</th><th>V1 pre → post MAE</th><th>V1 mean Δ</th><th>V1 mean post α (G/S/W %)</th><th>V2 mean Δ</th><th>V0 mean Δ</th></tr></thead>
+    <tbody id="tbl-delta"></tbody>
+  </table>
+
+  <h3>Few-step stability check starting directly at true α* = (50%, 30%, 20%)</h3>
+  <p><b>Exact (noiseless):</b> Starting at α* produces the exact target merge order M* with zero slack, lands on the zero-slack polytope vertex <code>(49.46%, 30.11%, 20.43%)</code> (0.36 pp MAE) at step 1, and stays locked there forever. <b>Stochastic (N = 900, η = 1, K = 200 independent runs):</b> α* is nearly unbiased in expectation at step 1 (<b>0.15 pp</b> bias for V1), but ~75% of draws jump away by ~0.7 pp and over 10 steps diffuse into the asymmetric 0-mismatch bowl (iterate MAE grows from 0.68 → 2.54 pp):</p>
+  <table>
+    <thead><tr><th>Method</th><th>Step</th><th>Mean α<sub>t</sub> (G / S / W %)</th><th>Bias MAE of mean (pp)</th><th>Mean iterate MAE (pp)</th><th>Running-avg MAE (pp)</th><th>Exact α* return (%)</th></tr></thead>
+    <tbody id="tbl-truth"></tbody>
+  </table>
+<!-- ZO:late --><h3 id="zo-late">Entering the white region and staying there</h3><p>In the <a href="#all-visits">four-method heatmap</a>, the sampled running averages for V1 and V2 matched on every update across the final 500 fits for all ten seeds. Their current estimates matched on 25.4% and 22.1% of those updates respectively. Without sampling, none of the three LP methods entered the exact-match region in these ten runs. V0.5 entered on eight seeds.</p><h3>V0.5 by seed</h3>
+<a target="_blank" href="../plots/v05/visits.webp"><img loading="lazy" data-zo="" src="../plots/v05/visits.webp" alt="Verified spelling mismatch at each update by seed and estimator"></a>
+<p>Read each row from left to right. Pale blue marks an exact vocabulary match. Compare the alternating colors on the left with the long uninterrupted stretches on the right. On seed 7310 (bottom strip), early errors keep affecting the average long after the sampled path first enters.</p>
+<a target="_blank" href="../plots/v05/retention.webp"><img loading="lazy" data-zo="" src="../plots/v05/retention.webp" alt="Every V0.5 update checked against the exact vocabulary"></a>
+<p>Light blue gives the fraction inside at each update. Orange counts seeds that have ever entered. All sampled V0.5 runs finished inside, yet each left the region between 55 and 98 times. The running average moves more smoothly, but for seed 7310 it never entered. Exact V0.5 finished inside on eight seeds.</p>
+<p>Over the last 750 updates per seed, the sampled input checks produced 6,912 distinct merge orders but only 74 distinct vocabularies across 7,500 observations. The corresponding exact runs produced 93 orders and five vocabularies. Different merge orders can still give the same set of spellings.</p>
+<label>Training <select class="zo-mode"><option value="sampled">Sampled</option><option value="exact">Exact</option></select></label><label> Seed <select class="zo-seed"><option >7301</option><option >7302</option><option >7303</option><option selected>7304</option><option >7305</option><option >7306</option><option >7307</option><option >7308</option><option >7309</option><option >7310</option></select></label>
+<a target="_blank" href="../plots/v05/zoom_sampled_7304.webp"><img loading="lazy" data-zo="zoom" src="../plots/v05/zoom_sampled_7304.webp" alt="Input, probe and output mismatch on the same zoomed simplex"></a>
+<p>Left shows an offline fit at the input α with the probe pair’s documents. Middle shows the two scores that actually guide the update. Right verifies the output with exact weights. Only points near the contour are shown. In exact mode all three use full panels.</p>
+<h3>What happens if V0.5 starts at the original mixture?</h3>
+<a target="_blank" href="../plots/v05/truth.webp"><img loading="lazy" data-zo="" src="../plots/v05/truth.webp" alt="First ten V0.5 steps from the true mixture across 200 runs"></a>
+<p>Starting at 50/30/20 does not guarantee staying inside. After ten updates, 60.5% of exact and 40.5% of sampled runs were inside. Even noiseless V0.5 has random probe directions.</p><!-- /ZO -->  <h3>Trajectories overlaid on the iso-mismatch landscape (seed 7304, η = 1)</h3>
+  <p>Treating exact vocabulary mismatch |V* \ V(α)| as a proxy loss landscape shows how individual updates bounce across the 0–2 mismatch contours while the running average converges to the 0-mismatch boundary near truth.</p>
+  <img src="../plots/simplex_traj_on_mismatch.webp" alt="Synthetic alpha trajectories overlaid on vocabulary mismatch contours for V0, V1, and V2">
+  <h3>Realized stochastic mismatch near the 0-mismatch boundary (seed 7304, η = 1)</h3>
+  <p>Coloring each visited α<sub>t−1</sub> directly by the stochastic mismatch |V* \ V<sub>t</sub>| that its 900-note draw actually produced shows how sampling noise matters right near the boundary: even at the same α<sub>t−1</sub> inside or along the dashed 0-mismatch polygon, draws fluctuate between 0, 1, and 2 missing spellings.</p>
+  <img src="../plots/simplex_stochastic_realized_zoom.webp" alt="Zoomed realized stochastic vocabulary mismatch at visited alpha near the 0-mismatch boundary">
+
+  <h3>Vocabulary and mismatch stability across 10 independent 900-note draws</h3>
+  <p>Evaluating 10 independent 900-note draws at every point on the 1 pp synthetic simplex grid (5,151 × 10 fits) shows that vocabulary is much more stable than merge order: near α*, two independent draws differ by only <b>~1.0 spelling out of 24</b> (5–6 unique vocabularies / 10 draws), whereas every draw produces a distinct merge order (<b>10/10</b> unique M). Variance concentrates in sharp uncertainty ridges along competing-merge hyperplanes.</p>
+  <img src="../plots/synthetic_vocab_variance.webp" alt="Mean mismatch, mismatch std, and pairwise vocabulary instability across 10 independent 900-note draws">
+  <table>
+    <thead><tr><th>Point (Garden / Sailing / Weather %)</th><th>Mean |V* \ V|</th><th>Std (min–max)</th><th>Mean pairwise |V<sub>i</sub> \ V<sub>j</sub>|</th><th>Unique V (/10)</th><th>Unique M (/10)</th></tr></thead>
+    <tbody>
+      <tr class="hl"><td>True α* (50 / 30 / 20)</td><td>0.70</td><td>0.48 (0–1)</td><td>1.02 / 24</td><td>6 / 10</td><td>10 / 10</td></tr>
+      <tr><td>Plateau interior (46 / 31 / 23)</td><td>0.60</td><td>0.52 (0–1)</td><td>0.98 / 24</td><td>5 / 10</td><td>10 / 10</td></tr>
+      <tr><td>V1 exact fixed pt (44 / 26 / 30)</td><td>1.80</td><td>0.63 (1–3)</td><td>0.67 / 24</td><td>3 / 10</td><td>10 / 10</td></tr>
+      <tr><td>High mismatch (20 / 25 / 55)</td><td>8.00</td><td>0.00 (8–8)</td><td>0.00 / 24</td><td>1 / 10</td><td>10 / 10</td></tr>
+    </tbody>
+  </table>
+  <p><b>Implication for multi-draw algorithms:</b> Taking a consensus merge list over K draws shrinks sampling noise (N → KN), pushing the algorithm back toward the noiseless LP-slack fixed-point traps. A better way to leverage K draws at α<sub>t</sub> is to average the K LP outputs (estimating the smooth expected map E[T(α<sub>t</sub>; ξ)]) or pool/weight LP inequalities across the K draws so boundary-restoring reversals stay active.</p>
+
+  <h3>Enlarged mean mismatch &amp; variance around the 0-mismatch contour</h3>
+  <p>Zooming tightly around the deterministic 0-mismatch polygon shows that expected mismatch reaches a smooth &le; 0.75 bowl inside the boundary (minimum 0.40 at 44/34/22%), while <b>Std(|V* \ V|) never drops to zero inside the polygon</b> (staying around 0.45–0.65 at N = 900) before spiking to 1.0–1.6 along the variance ridges just outside its walls.</p>
+  <img src="../plots/synthetic_mismatch_zoom.webp" alt="Zoomed mean mismatch and mismatch std around the 0-mismatch contour">
+
+  <h3>α-gradient of expected vocabulary mismatch &amp; fixed-point structure</h3>
+  <p>Computing the tangent-plane gradient ∇<sub>α</sub> E[|V* \ V(α)|] reveals where fixed points can occur: either where ‖∇<sub>α</sub> E[|V* \ V|]‖ ≈ 0 (expected fixed point / flat plateau) or where |V* \ V| = 0 with near-zero variance. Inside the 0-mismatch polygon, ‖∇<sub>α</sub> E[|V* \ V|]‖ falls to ~0.90 spellings / 10 pp, ringed by steep 3–7 spellings / 10 pp walls; right at V1's biased noiseless fixed point (44/26/30%), the stochastic gradient is still <b>2.58 spellings / 10 pp</b> pointing directly downhill into the 0-mismatch basin.</p>
+  <img src="../plots/synthetic_mismatch_gradient.webp" alt="Gradient magnitude and downhill vector field of expected vocabulary mismatch on the synthetic simplex">
+</section>
+
+<!-- SECTION 5: DISTANCE TO ALPHA* VS |V* \ V| & CHECKPOINT SELECTION -->
+<section id="sec-q2">
+  <h2>5. Distance to α*, |V* \ V| over iterations, and checkpoint selection</h2>
+  <p>Across the 10 sampled η = 1 runs (20,000 steps per method), vocabulary error |V* \ V| correlates positively with distance to true α (Spearman ρ = <b>0.36</b> for V1, <b>0.36</b> for V2, <b>0.51</b> for V0; on seed 7304 at η = 0.01, ρ = <b>0.66</b> for V1 and <b>0.84</b> for V2). Below is the original iteration-wise trace from <a href="merges.html">merges.html ↗</a> for seed 7304 showing <b>α error (pp)</b> alongside <b>Missing target tokens</b> (|V* \ V|, i.e. 24 − |V* ∩ V|).</p>
+
+  <div style="margin:8px 0">
+    <label>Method <select id="m-method"><option>V1</option><option>V2</option></select></label>
+    <label style="margin-left:8px">η <select id="m-eta"><option>1</option><option>0.01</option><option>0.001</option></select></label>
+    <small style="margin-left:8px">Each dot is one update; solid line is the 50-step rolling average. Drag slider or click chart.</small>
+  </div>
+  <canvas id="m-chart"></canvas>
+  <input type="range" id="m-step" min="1" max="2000" value="2000" style="width:100%;accent-color:#007268" aria-label="Merge trace update">
+  <p><small id="m-detail">Loading seed 7304 trace…</small></p>
+
+<!-- ZO:select --><h3 id="zo-selection">What can we infer from a good probe?</h3>
+<a target="_blank" href="../plots/v05/selection.webp"><img loading="lazy" data-zo="" src="../plots/v05/selection.webp" alt="V0.5 distance to original mixture, change by mismatch and exact verification of selection rules"></a>
+<p>Left and middle group updates by the offline input check. Counts below each group include repeated visits. Negative change means moving closer to 50/30/20. Right compares the first, last and mean of all probes tied for the lowest observed mismatch in each run. We check each result with exact weights. In sampled runs those choices recovered all spellings on 8, 6 and 10 seeds respectively. These are retrospective comparisons on the same ten seeds.</p><h3 id="zo-inspect">Inspect one V0.5 decision</h3>
+<label>Training <select class="zo-mode"><option value="sampled">Sampled</option><option value="exact">Exact</option></select></label><label> Seed <select class="zo-seed"><option >7301</option><option >7302</option><option >7303</option><option selected>7304</option><option >7305</option><option >7306</option><option >7307</option><option >7308</option><option >7309</option><option >7310</option></select></label>
+<label> Update <input id="zo-number" type="number" min="1" max="1000" value="15"></label>
+<button id="zo-first">First verified hit</button>
+<input id="zo-range" type="range" min="1" max="1000" value="15" aria-label="V0.5 update" style="width:100%">
+<p id="zo-result"></p>
+<svg id="zo-pair" role="img" aria-label="Zoomed path through the selected update with probe locations" viewBox="0 0 500 218" style="display:block;width:100%;max-width:820px;margin:auto"></svg>
+<canvas id="zo-chart" style="width:100%;height:285px;cursor:crosshair"></canvas>
+<p>Click the trace to inspect an update. The top panel tracks distance to 50/30/20. The bottom checks exact vocabulary recovery.</p>
+<div style="overflow:auto"><table><thead><tr><th>Mixture</th><th>Garden</th><th>Sailing</th><th>Weather</th><th>Missing</th></tr></thead><tbody id="zo-table"></tbody></table></div>
+<p id="zo-diff"></p><!-- /ZO -->  <h3>α error vs. missing target tokens |V* \ V| (10 seeds, η = 1)</h3>
+  <img src="../plots/alpha_vs_missing.webp" alt="Iterate alpha MAE versus missing target tokens for V0, V1, and V2">
+  <small>All 20,000 updates per method (10 seeds × 2,000 steps), binned at 0, 1, 2, 3, 4+. Blue = single-iterate MAE of α<sub>t−1</sub> (median &amp; IQR); green = MAE of the filtered-average estimator avg(α<sub>t−1</sub> | mismatch = k) (10-seed mean &amp; IQR); dashed orange = full 2,000-step running average MAE.</small>
+
+  <h3>Stratified α MAE by missing target spellings |V* \ V| (10 seeds, η = 1)</h3>
+  <table>
+    <thead><tr><th>|V* \ V|</th><th>V1 steps</th><th>V1 pre-α<sub>t−1</sub> med (IQR)</th><th>V1 post-α<sub>t</sub> med (IQR)</th><th>V2 steps</th><th>V2 pre-α<sub>t−1</sub> med (IQR)</th><th>V2 post-α<sub>t</sub> med (IQR)</th></tr></thead>
+    <tbody id="tbl-strat"></tbody>
+  </table>
+
+  <h3>Can we use |V* \ V| to pick one past checkpoint?</h3>
+  <table>
+    <thead><tr><th>Checkpoint selection rule (T = 2,000, η = 1, 10 seeds)</th><th>V0 MAE (pp)</th><th>V1 MAE (pp)</th><th>V2 MAE (pp)</th><th>Takeaway</th></tr></thead>
+    <tbody id="tbl-ckpt"></tbody>
+  </table>
+</section>
+
+<!-- SECTION 6: APPENDIX — REDPAJAMA 128 MERGES -->
+<section id="sec-app">
+  <h2>6. Appendix: RedPajama (128 merges) trajectory overlay</h2>
+  <p>On the larger 128-merge RedPajama dataset (<code>copies</code>, N = 1,000, 2-pp simplex grid), the vocabulary-mismatch landscape forms a much steeper funnel around truth (0 to 56 missing spellings; only 3 / 1,326 grid points achieve 0/128 mismatch). <i>Disclaimer: contours use the <code>copies</code> reference panel (exact copies of the target split), so true α* achieves 0/128 mismatch; on disjoint <code>independent</code> reference panels, finite-sample shift yields ~4/128 mismatch at α*.</i></p>
+  <img src="../plots/redpajama_copies_1000_simplex_on_mismatch.webp" alt="RedPajama copies N=1000 alpha trajectories overlaid on 128-merge vocabulary mismatch contours">
+<!-- ZO:rp --><h3 id="zo-real">How do the paths change on RedPajama?</h3>
+<p>Each method uses 200 fits. The background uses full reference panels on a 2 pp grid. For independent panels the best grid points still miss 8 spellings at size 1,000 and 2 at size 5,000. A best grid cell need not be an exact solution.</p><select id="zo-rp"><option value="copies_1000">Copied 1,000</option><option value="independent_1000">Independent 1,000</option><option value="independent_5000">Independent 5,000</option></select><label> Seed <select class="zo-seed"><option >7301</option><option >7302</option><option >7303</option><option selected>7304</option><option >7305</option><option >7306</option><option >7307</option><option >7308</option><option >7309</option><option >7310</option></select></label><a target="_blank" href="../plots/v05/full_redpajama_copies_1000_7304.webp"><img loading="lazy" data-zo="rp" src="../plots/v05/full_redpajama_copies_1000_7304.webp" alt="RedPajama all updates, running mean and late trajectory"></a><!-- /ZO --></section>
+
+<script>
+const el = id => document.getElementById(id);
+// Section 1 controls
+const lrSeedsEl = document.getElementById('lr-seeds');
+let curLrSeed = 7304;
+const lrSeedBtns = [];
+for (let s = 7301; s <= 7310; s++) {
+  const b = document.createElement('button');
+  b.textContent = s;
+  b.onclick = () => {
+    curLrSeed = s;
+    document.getElementById('img-eta001').src = '../plots/alpha_syn0.01_' + s + '.webp';
+    document.getElementById('img-eta1').src = '../plots/alpha_' + s + '.webp';
+    lrSeedBtns.forEach(x => x.setAttribute('aria-pressed', +x.textContent === s));
+  };
+  lrSeedBtns.push(b);
+  lrSeedsEl.append(b);
+}
+lrSeedBtns.forEach(x => x.setAttribute('aria-pressed', +x.textContent === curLrSeed));
+
+const dynCaps = {
+  rates: 'Synthetic · 24 merges · 2,000 updates · 10-seed mean MAE. Only the green curve is time-averaged.',
+  shares: 'Synthetic V1, seed 7304, η = 1. Blue = raw estimate; green = running average from step 1.',
+  jumps: 'Final estimate MAE vs. mean α jump over the last 50 steps (log scale). Small jumps coexist with 12+ pp error at η = 0.001.',
+  budgets: 'RedPajama · 128 merges · η = 1 · 10-seed running average MAE across 200 updates.'
+};
+for (const key of Object.keys(dynCaps)) {
+  document.getElementById('dyn-' + key).onclick = () => {
+    for (const k of Object.keys(dynCaps)) document.getElementById('dyn-' + k).setAttribute('aria-pressed', k === key);
+    document.getElementById('img-dyn').src = '../plots/' + key + '.webp';
+    document.getElementById('cap-dyn').textContent = dynCaps[key];
+  };
+}
+
+// 10k Annealing simplex viewer
+let annRate = 'exponential', annSeed = 7304;
+const annRateNames = { exponential: 'Exponential 1 → 0.1', constant_1: 'Fixed η = 1', 'constant_0.1': 'Fixed η = 0.1' };
+const annBtns = [];
+function refreshAnn() {
+  document.getElementById('img-ann').src = '../plots/anneal_' + annRate + '_' + annSeed + '.webp';
+  annBtns.forEach(fn => fn());
+}
+for (const [k, lbl] of Object.entries(annRateNames)) {
+  const b = document.createElement('button'); b.textContent = lbl;
+  b.onclick = () => { annRate = k; refreshAnn(); };
+  document.getElementById('ann-rates').append(b);
+  annBtns.push(() => b.setAttribute('aria-pressed', annRate === k));
+}
+for (let s = 7301; s <= 7310; s++) {
+  const b = document.createElement('button'); b.textContent = s;
+  b.onclick = () => { annSeed = s; refreshAnn(); };
+  document.getElementById('ann-seeds').append(b);
+  annBtns.push(() => b.setAttribute('aria-pressed', annSeed === s));
+}
+refreshAnn();
+
+// Section 2 plot switcher
+for (const key of ['changes', 'accuracy', 'early']) {
+  document.getElementById('ns-' + key).onclick = () => {
+    for (const k of ['changes', 'accuracy', 'early']) document.getElementById('ns-' + k).setAttribute('aria-pressed', k === key);
+    document.getElementById('img-ns').src = '../plots/noise_' + key + '.webp';
+  };
+}
+
+// Load existing JSON tables
+fetch('annealing.json').then(r => r.json()).then(scores => {
+  const names = ['Fixed η = 1', 'Fixed η = 0.1', 'Exponential 1 → 0.1'];
+  let rows = '';
+  for (let m = 0; m < 3; m++) {
+    names.forEach((lbl, b) => {
+      const data = scores[b][m];
+      const vals = data[0].map((_, j) => data.reduce((s, x) => s + x[j], 0) / data.length);
+      rows += '<tr class="' + (b === 0 ? 'group hl' : '') + '"><td>' + lbl + '</td><td>V' + m + '</td>' + vals.map(v => '<td>' + v.toFixed(3) + '</td>').join('') + '</tr>';
+    });
+  }
+  document.getElementById('tbl-ann').innerHTML = rows;
+});
+
+fetch('no_sampling.json').then(r => r.json()).then(({ stats, modes }) => {
+  let rows = '';
+  modes.forEach((name, b) => stats[b].forEach((data, m) => {
+    const vals = data[0].map((_, j) => data.reduce((s, x) => s + x[j], 0) / data.length);
+    const cols = [vals[0], vals[1], vals[2], vals[4], vals[6], vals[7]];
+    rows += '<tr class="' + (m === 0 ? 'group ' : '') + (b === 2 ? 'warn' : b === 0 && m === 1 ? 'hl' : '') + '"><td>' + name + '</td><td>V' + m + '</td>' + cols.map((v, j) => '<td>' + v.toFixed(j === 2 ? 4 : 2) + '</td>').join('') + '</tr>';
+  }));
+  document.getElementById('tbl-ns').innerHTML = rows;
+});
+
+fetch('dec19_existing_data.json').then(r => r.json()).then(D => {
+  // Q1 table
+  let q1 = '';
+  for (const m of ['V0', 'V1', 'V2']) {
+    const r = D.late_mv[m];
+    const z0 = r.by_missing['0'] ? r.by_missing['0'].pct.toFixed(1) + '%' : '0.0%';
+    q1 += '<tr class="' + (m !== 'V0' ? 'hl' : '') + '"><td>' + m + '</td><td>' + r.unique_orders.toLocaleString() + '</td><td>' + r.unique_vocabs + '</td><td>' + r.exact_order_pct.toFixed(2) + '%</td><td>' + z0 + '</td><td>' + r.mean_iterate_mae_late.toFixed(2) + ' pp</td><td>' + r.emp_stationary_pct.map(x => x.toFixed(1)).join(' / ') + '</td><td><b>' + r.emp_stationary_mae_pp.toFixed(2) + ' pp</b></td></tr>';
+  }
+  document.getElementById('tbl-q1').innerHTML = q1;
+
+  // Q2 stratified table
+  const s1 = D.vocab_vs_alpha.eta1.V1.stratified;
+  const s2 = D.vocab_vs_alpha.eta1.V2.stratified;
+  let st = '';
+  for (let i = 0; i < Math.min(6, s1.length); i++) {
+    const a = s1[i], b = s2[i] || {};
+    st += '<tr class="' + (i === 0 ? 'hl' : '') + '"><td>' + a.missing + '</td><td>' + a.count.toLocaleString() + '</td><td>' + a.pre_med.toFixed(2) + ' (' + a.pre_q25.toFixed(1) + '–' + a.pre_q75.toFixed(1) + ')</td><td>' + a.post_med.toFixed(2) + ' (' + a.post_q25.toFixed(1) + '–' + a.post_q75.toFixed(1) + ')</td><td>' + (b.count || 0).toLocaleString() + '</td><td>' + (b.pre_med ? b.pre_med.toFixed(2) + ' (' + b.pre_q25.toFixed(1) + '–' + b.pre_q75.toFixed(1) + ')' : '—') + '</td><td>' + (b.post_med ? b.post_med.toFixed(2) + ' (' + b.post_q25.toFixed(1) + '–' + b.post_q75.toFixed(1) + ')' : '—') + '</td></tr>';
+  }
+  document.getElementById('tbl-strat').innerHTML = st;
+
+  // Q2 checkpoint benchmark table
+  const ckRows = [
+    ['Full running average (all 2,000 steps)', 'running_average', 'Best overall for V1 and V2', 'hl'],
+    ['Average of all |V* \\ V| = 0 steps (pre-update αt−1)', 'best_v_avg_pre', 'Best for V0; filters high-missing steps', ''],
+    ['Average of all |V* \\ V| = 0 steps (post-update αt)', 'best_v_avg_post', 'Slightly worse than pre-update average', ''],
+    ['Single checkpoint: last |V* \\ V| = 0 (post-update)', 'best_v_last_post', 'Beats last iterate, trails running average', ''],
+    ['Single checkpoint: random tie-break (pre-update)', 'best_v_random_pre', 'Hits ~2.7–3.0 pp overlap plateau', ''],
+    ['Single checkpoint: random tie-break (post-update)', 'best_v_random_post', 'Each seed hits |V* \\ V| = 0 ~200× (V1/V2)', ''],
+    ['Last iterate (step 2,000, no averaging)', 'last_iterate', 'High sampling variance at η = 1', 'warn'],
+    ['Oracle best single iterate (uses true α*)', 'oracle_best_iterate', 'Unattainable lower bound', ''],
+  ];
+  let ck = '';
+  for (const [lbl, key, note, cls] of ckRows) {
+    const vs = ['V0', 'V1', 'V2'].map(m => D.vocab_vs_alpha.eta1[m].checkpoint_benchmark[key].mean.toFixed(2));
+    ck += '<tr class="' + cls + '"><td>' + lbl + '</td><td>' + vs[0] + '</td><td>' + vs[1] + '</td><td>' + vs[2] + '</td><td style="text-align:left;color:#425c71">' + note + '</td></tr>';
+  }
+  document.getElementById('tbl-ckpt').innerHTML = ck;
+});
+
+fetch('dec19_truth_check.json').then(r => r.json()).then(TC => {
+  const v1 = TC.delta_by_missing.V1, v2 = TC.delta_by_missing.V2, v0 = TC.delta_by_missing.V0;
+  const fmtD = x => (x > 0 ? '+' : '') + x.toFixed(2) + ' pp';
+  el('tbl-delta').innerHTML = v1.map((r, i) =>
+    '<tr class="' + (r.delta_mae < 0 ? 'hl' : r.bin === '0' ? 'warn' : '') + '"><td>' + r.bin + '</td><td>' + r.pct.toFixed(1) + '%</td><td>' + r.pre_mae.toFixed(2) + ' → ' + r.post_mae.toFixed(2) + ' pp</td><td><b>' + fmtD(r.delta_mae) + '</b></td><td>' + r.mean_post_alpha.map(x => x.toFixed(1)).join(' / ') + '</td><td>' + fmtD(v2[i].delta_mae) + '</td><td>' + fmtD(v0[i].delta_mae) + '</td></tr>'
+  ).join('');
+
+  let tr = '';
+  for (const m of ['V0', 'V1', 'V2']) {
+    TC.stochastic_from_truth.steps[m].forEach((r, idx) => {
+      tr += '<tr class="' + (idx === 0 ? 'group ' : '') + (m === 'V1' && r.step === 1 ? 'hl' : '') + '"><td>' + m + '</td><td>' + r.step + '</td><td>' + r.mean_alpha_pct.map(x => x.toFixed(2)).join(' / ') + '</td><td><b>' + r.bias_mae_pp.toFixed(2) + '</b></td><td>' + r.iter_mae_pp.toFixed(2) + '</td><td>' + r.avg_mae_pp.toFixed(2) + '</td><td>' + r.p_exact_pct.toFixed(1) + '%</td></tr>';
+    });
+  }
+  el('tbl-truth').innerHTML = tr;
+});
+</script>
+<script src="noise_vocab.js"></script>
+<script src="search_simplex.js"></script>
+<script>
+fetch('overlap_search.json').then(r => r.json()).then(rows => {
+  function showGA(n) {
+    switchGrid(n);
+    document.getElementById('tbl-ga').innerHTML = rows.filter(r => r[0] === n).map(r =>
+      '<tr class="' + (r[1] === 'Genetic' ? 'hl' : '') + '">' + [r[1], ...r.slice(3, 7).map(x => (100 * x / r[2]).toFixed(1) + '%'), r[7], r[8].toFixed(3) + ' pp'].map(x => '<td>' + x + '</td>').join('') + '</tr>'
+    ).join('');
+  }
+  document.getElementById('coarse').onclick = () => showGA(100);
+  document.getElementById('fine').onclick = () => showGA(1000000);
+  showGA(100);
+});
+
+// Original merges.html iteration-wise canvas for seed 7304
+(async function initMerges() {
+  const files = ['original_7304.json', 'original_7304_v2.json', 'original_7304_v1_0.01.json', 'original_7304_v2_0.01.json', 'original_7304_v1_0.001.json', 'original_7304_v2_0.001.json'];
+  const traces = await Promise.all(files.map(async f => (await fetch(f)).json()));
+  function calcMetrics({ rows, pairs, target }) {
+    const word = id => pairs[id].join(''), vocab = r => new Set(r.map(word)), diff = (a, b) => [...a].filter(w => !b.has(w));
+    const gold = vocab(target), matches = (a, b) => a.filter((id, i) => id === b[i]).length;
+    return rows.map((r, i) => [
+      r.a.reduce((s, x, k) => s + Math.abs(x - [.5, .3, .2][k]), 0) * 100 / 3,
+      diff(gold, vocab(r.n)).length,
+      i ? 24 - matches(r.r, rows[i - 1].r) : null,
+      i ? diff(vocab(r.n), vocab(rows[i - 1].n)).length : null,
+      i ? diff(new Set(r.r), new Set(rows[i - 1].r)).length : null
+    ]);
+  }
+  const limits = [0, 24, 24, 6, 6];
+  for (const tr of traces) {
+    tr.series = calcMetrics(tr);
+    for (const row of tr.series) for (const k of [0, 3, 4]) limits[k] = Math.max(limits[k], Math.ceil(row[k]));
+  }
+  const canvas = el('m-chart'), ctx = canvas.getContext('2d');
+  canvas.width = 2000; canvas.height = 820; ctx.scale(2, 2);
+  const X = i => 190 + i * 790 / 1999;
+  function drawM() {
+    const method = el('m-method').value, eta = +el('m-eta').value;
+    const idx = Math.max(0, Math.min(1999, (+el('m-step').value || 1) - 1));
+    const tr = traces.find(t => t.method === method && t.eta === eta);
+    if (!tr) return;
+    const series = tr.series;
+    ctx.clearRect(0, 0, 1000, 410); ctx.font = '14px system-ui';
+    ['α error (pp)', 'Missing target tokens', method + ' ranks changed', 'New spellings', 'New merge pairs'].forEach((label, k) => {
+      const base = 70 + 78 * k;
+      const max = k === 1 ? Math.max(4, Math.max(...series.map(r => r[1]))) : limits[k];
+      const Y = y => base - y * 58 / max;
+      ctx.fillStyle = '#18354a'; ctx.fillText(label, 0, base - 36);
+      const val = series[idx][k];
+      ctx.fillText(val == null ? '—' : val.toFixed(k ? 0 : 2), 0, base - 12);
+      ctx.fillText(max, 164, base - 50); ctx.fillText('0', 170, base);
+      ctx.fillStyle = '#e6edf2'; ctx.fillRect(190, base, 790, 1);
+      ctx.fillStyle = ['#1666a643', '#b4530945', '#04705f46', '#81459455', '#bc3b6155'][k];
+      ctx.strokeStyle = ['#1666a6', '#b45309', '#04705f', '#814594', '#bc3b61'][k];
+      ctx.lineWidth = 1.7; ctx.beginPath();
+      let sum = 0;
+      series.forEach((r, i) => {
+        if (r[k] == null) return;
+        sum += r[k]; if (i >= 50) sum -= series[i - 50][k];
+        ctx.fillRect(X(i) - 1, Y(r[k]) - 1, 2, 2);
+        ctx.lineTo(X(i), Y(sum / Math.min(50, i + 1 - (k >= 2 ? 1 : 0))));
+      });
+      ctx.stroke();
+    });
+    ctx.fillStyle = '#18354a'; ctx.fillRect(X(idx), 5, 1.5, 380);
+    for (const n of [1, 500, 1000, 1500, 2000]) ctx.fillText(n, X(n - 1) - 14, 404);
+    const r = series[idx];
+    el('m-detail').textContent = `${method} · η = ${eta} · Seed 7304 · Update ${idx + 1}: α MAE = ${r[0].toFixed(2)} pp · Missing |V* \\ V| = ${r[1]}/24 (shared ${24 - r[1]}/24)`;
+  }
+  el('m-method').onchange = el('m-eta').onchange = el('m-step').oninput = drawM;
+  canvas.onclick = e => {
+    const rect = canvas.getBoundingClientRect();
+    const x = (e.clientX - rect.left) * 1000 / rect.width;
+    el('m-step').value = Math.max(1, Math.min(2000, Math.round(1 + (x - 190) * 1999 / 790)));
+    drawM();
+  };
+  drawM();
+})();
+</script>
+<!-- ZO:js --><script>
+(()=>{
+const $=x=>document.getElementById('zo-'+x), all=s=>document.querySelectorAll(s);
+const canvas=$('chart'),slider=$('range'),number=$('number');
+let s='7304',mode='sampled',data,version=0;
+function curve(t){
+ const ctx=canvas.getContext('2d'),w=canvas.clientWidth,h=285;
+ canvas.width=w*2;canvas.height=h*2;ctx.scale(2,2);
+ const X=i=>40+(w-60)*i/999, err=p=>100*p.reduce((v,a,j)=>v+Math.abs(a-[.5,.3,.2][j]),0)/3;
+ const raw=data.post.map(err), avg=data.mean.map(err);
+ ctx.font='12px system-ui';
+ for(const [row,u,v,label] of [[0,raw,avg,'α MAE (pp)'],[1,data.cur,data.avg,'Missing spellings']]){
+  const top=25+row*132,m=Math.ceil(Math.max(...u,...v,1)),Y=a=>top+95-95*a/m;
+  ctx.fillStyle='#16354b';ctx.fillText(label,40,top-7);
+  for(const k of [0,m]){ctx.fillText(k,10,Y(k)+3);ctx.fillRect(40,Y(k),w-60,.45)}
+  for(const [a,color,title,x] of [[u,'#027565','Current',.51],[v,'#bc520d','Average',.74]]){
+   ctx.strokeStyle=ctx.fillStyle=color;ctx.fillText(title,x*w,top-7);
+   ctx.beginPath();a.forEach((r,i)=>ctx.lineTo(X(i),Y(r)));ctx.lineWidth=1.35;ctx.stroke()
+  }
+  ctx.fillStyle='#1f273d';ctx.fillRect(X(t),top,1,96)
+ }
+ for(const j of [1,250,500,750,1000])ctx.fillText(j,X(j-1)-10,272)
+}
+function show(t){
+ if(!data)return;
+ const i=Math.min(1000,Math.max(1,Math.round(t)||1))-1,j=i*2;
+ number.value=slider.value=i+1;
+ const a=data.loss[j],b=data.loss[j+1],hit=data.cur.indexOf(0);
+ $('result').textContent='Seed '+s+' · '+mode+' · '+(j+2)+' fits. '+(a===b?'Tie. α stays fixed.':'Step toward probe '+(a<b?'A.':'B.'))+' '+(hit<0?'No verified iterate hit.':'First verified iterate hit at update '+(hit+1)+'.');
+ $('first').disabled=hit<0;
+ $('table').innerHTML=[['Input (offline)',data.pre[i],data.preMiss[i]],['Probe A',data.probes[j],a],['Probe B',data.probes[j+1],b],['Output (exact)',data.post[i],data.cur[i]],['Running mean (exact)',data.mean[i],data.avg[i]]].map(([title,p,n])=>'<tr><td>'+title+'</td>'+p.map(x=>'<td>'+(100*x).toFixed(2)+'%</td>').join('')+'<td>'+n+'</td></tr>').join('');
+ const [lost,added]=data.diff[i];
+ $('diff').textContent=lost.length?'The output lacks '+lost.join(', ')+'. Extra spellings include '+added.join(', ')+'.':'The output recovers every target spelling.';
+ const xy=p=>[p[1]+p[2]/2,p[2]*.8660254], origin=xy(data.pre[i]);
+ const X=p=>124+1200*(xy(p)[0]-origin[0]), Y=p=>107-1200*(xy(p)[1]-origin[1]);
+ const pt=(p,r,c)=>'<circle cx="'+X(p)+'" cy="'+Y(p)+'" r="'+r+'" fill="'+c+'" stroke="#193848"/>';
+ const probe=[data.probes[j],data.probes[j+1]];
+ const points=arr=>arr.map(p=>X(p)+','+Y(p)).join(' ');
+ const line=(arr,c,dash='')=>'<polyline points="'+points(arr)+'" stroke="'+c+'" stroke-width="1.5" stroke-dasharray="'+dash+'" fill="none"/>';
+ $('pair').innerHTML='<defs><clipPath id="zo-cut"><rect width="248" height="214"/></clipPath></defs><g clip-path="url(#zo-cut)"><rect width="248" height="214" fill="#eef4f7"/><polygon points="'+points([[1,0,0],[0,1,0],[0,0,1]])+'" fill="#d2e5e9" stroke="#45647c"/>'+line(data.pre.slice(Math.max(0,i-20),i+1),'#7995a9')+line(probe,'#555','3 3')+line([data.pre[i],data.post[i]],'#005b4e')+pt(data.pre[i],5,'white')+pt(data.post[i],3,'#0c907b')+pt(probe[0],4,'#e4a127')+pt(probe[1],4,'#b873cf')+'</g><g font-family="system-ui" fill="#1d3549" font-size="10"><text x="265" y="27" font-weight="bold">Centered on the input mixture</text><text x="265" y="49">Weather ↑    Garden ↙    Sailing ↘</text><text x="265" y="75">White ring · input</text><text x="265" y="92" fill="#006254">Green · output</text><text x="265" y="109" fill="#955600">Gold · A missed '+a+'</text><text x="265" y="126" fill="#803595">Purple · B missed '+b+'</text><text x="265" y="150">Gray path · up to 20 previous steps</text><path d="M265 172h60" stroke="#12364a"/><text x="265" y="188">5 percentage points</text></g>';
+ curve(i)
+}
+async function refresh(){
+ const ticket=++version;
+ all('.zo-seed').forEach(e=>e.value=s);all('.zo-mode').forEach(e=>e.value=mode);
+ const kinds={full_synthetic:'full_synthetic_'+mode,shares:'shares_'+mode,exact:'full_synthetic_exact',zoom:'zoom_'+mode,rp:'full_redpajama_'+$('rp').value};
+ all('img[data-zo]').forEach(img=>{const k=img.dataset.zo;if(k==='visits')img.parentNode.href=img.src='../plots/v05/visits_'+mode+'.webp?v=2';else if(k)img.parentNode.href=img.src='../plots/v05/'+kinds[k]+'_'+s+'.webp'});
+ data=null;$('pair').innerHTML='';$('result').textContent='Loading…';$('table').innerHTML='';$('diff').textContent='';canvas.width=canvas.width;
+ try{
+  const r=await fetch('zo_'+mode+'_'+s+'.json');if(!r.ok)throw Error();
+  const d=await r.json();if(ticket!==version)return;data=d;show(+slider.value)
+ }catch(e){if(ticket===version)$('result').textContent='Could not load the trace. Open this report through the local HTTP server.'}
+}
+slider.oninput=()=>show(+slider.value);number.onchange=()=>show(+number.value);
+$('first').onclick=()=>{if(data)show(data.cur.indexOf(0)+1)};
+canvas.onclick=e=>show(1+(e.offsetX-40)*999/(canvas.clientWidth-60));
+window.addEventListener('resize',()=>show(+slider.value));
+all('.zo-seed').forEach(e=>e.onchange=()=>{s=e.value;refresh()});
+all('.zo-mode').forEach(e=>e.onchange=()=>{mode=e.value;refresh()});
+$('rp').onchange=refresh;
+const lr=document.getElementById('lr-seeds');
+if(lr)all('.zo-seed').forEach(e=>e.addEventListener('change',()=>{const btn=[...lr.children].find(b=>b.textContent===e.value);if(btn)btn.click()}));
+if(lr)lr.addEventListener('click',e=>{if(e.target.tagName==='BUTTON'){if(s!==e.target.textContent){s=e.target.textContent;refresh()}}});
+refresh();
+})();
+</script><!-- /ZO --></body>
+</html>

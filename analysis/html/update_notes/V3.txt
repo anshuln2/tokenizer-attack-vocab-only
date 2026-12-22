@@ -1,0 +1,77 @@
+# V3 on the sampled synthetic benchmark
+
+At each update, draw K independent 900-note corpora at the **same** mixture.
+For each corpus, train BPE, replay its order with V2, and solve the V2 LP.
+The next mixture is the arithmetic mean of the K proposals. The step size is
+one. Only the proposals from this batch enter the mean.
+
+The experiment asks whether reducing variability in one update helps reach
+and stay in the region of zero vocabulary mismatch. Every run has 2,000 LP
+proposals. A repeated replay order can reuse its deterministic LP solution
+and still consumes one proposal. This budget measures algorithmic work,
+independently of caching and wall time.
+
+| Schedule | Batch sizes in order | Updates |
+| --- | --- | ---: |
+| V2 | 1 | 2,000 |
+| V3 fixed | 4 | 500 |
+| V3 fixed | 16 | 125 |
+| V3 fixed | 80 | 25 |
+| V3 increasing | 40 × 1, 30 × 4, 35 × 16, 20 × 64 | 125 |
+| V3 decreasing | 20 × 64, 35 × 16, 30 × 4, 40 × 1 | 125 |
+
+The last two schedules reverse the same sequence of batch sizes. Fixed 16
+matches both their proposal counts and their update counts. The V2 running
+average is an additional readout of the batch-one control.
+
+## Reproduction
+
+Use the worktree environment in AGENTS.md inside a compute allocation.
+Choose an explicit worker count within the allocation.
+
+```bash
+python -m unittest discover -s tests -p test_v3.py
+python -m bpe_replay.v3 --workers 1
+```
+
+The runner reads the ten seeds from `reference/synthetic.npz`. Each schedule
+restarts its seed's document stream. Equal proposal indices use the same
+random prefixes across schedules. Each current mixture determines how many
+notes to take from each domain. Exact rational batch means preserve the
+benchmark's largest-remainder tie handling. Batch one must reproduce every
+archived V2 iterate exactly.
+
+The runner writes `outputs/v3/<seed>.npz` atomically and skips completed
+seeds on restart. Preserve or move that directory before changing schedules.
+Each schedule key stores post-update mixtures. Suffixes `_cost`, `_proposals`
+and `_loss` store cumulative LP budgets, individual LP outputs and counts of
+missing target spellings. The evaluator uses deterministic full-panel BPE
+at million-unit precision. These scores never enter the update.
+
+The workspace report uses existing local analysis assets and the archived
+V2 scores in `outputs/lp_visits.npz`. Run
+`python -m outputs.analysis.scripts.v3_report` to regenerate
+`outputs/analysis/html/v3.html` and its figures.
+
+## Equal-move follow-up
+
+The equal-move sweep keeps 2,000 updates at each batch size. It reuses the
+K = 1 paths above and fits K = 8, 16, 32 and 80 on the same ten starts.
+Array index i selects batch size (i // 10) in that order and seed 7301 + i % 10.
+Run `python -m bpe_replay.v3_moves --index 0` for the first chain. Each
+chain writes an atomic checkpoint under `outputs/v3_moves/` every 100 moves.
+The saved counts and Python RNG state allow exact continuation. The first
+125 fixed-16 moves and 25 fixed-80 moves must reproduce the prior results.
+
+The Gaussian simulation uses the saved 1 pp field with 128 proposal draws
+per mixture. At each state, linearly interpolate the drift and individual
+proposal covariance inside the surrounding grid triangle. Divide the
+covariance by K, draw a Gaussian perturbation in simplex coordinates and
+add it to the mean proposal. The projected shares always sum to one.
+The same standard Gaussian innovations pair batch sizes within a replicate.
+This model captures the first two conditional moments at grid points before
+boundary projection. It can miss discrete events and rare jumps.
+
+The workspace generators are `python -m outputs.analysis.scripts.v3_sim`
+and `python -m outputs.analysis.scripts.moves_report --final`. The latter
+requires all 40 chains. Omit `--final` to show only completed chains.

@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Recovering a BPE training mixture from its vocabulary</title>
+<style>
+:root{--ink:#112f42;--text:#274557;--teal:#006e64;--line:#ccdbdf;--paper:#fff;--wash:#f1f6f6;--bar:70px}
+*{box-sizing:border-box}
+html{scroll-padding-top:calc(var(--bar) + 12px)}
+body{margin:0;font:17px/1.58 system-ui,sans-serif;color:var(--text);background:var(--paper);font-variant-numeric:tabular-nums}
+main,header,footer,.bar{width:min(1160px,93%);margin:auto}
+header{padding:21px 0 14px}
+h1,h2,h3,p{margin:0 0 .72em}
+h1,h2,h3,strong,b{color:var(--ink)}
+h1,h2{font-family:Georgia,serif;line-height:1.12;letter-spacing:-.025em;font-weight:500}
+h1{font-size:clamp(32px,3.8vw,50px);margin:.21em 0 .2em}
+h2{font-size:clamp(29px,3.2vw,43px);margin:.24em 0 .4em}
+h3{font-size:clamp(21px,2.2vw,27px);margin:1.35em 0 .45em;line-height:1.22;letter-spacing:-.02em}
+p,li{max-width:90ch}
+p:last-child{margin-bottom:0}
+a{color:var(--teal);text-underline-offset:3px;text-decoration-thickness:1px}
+a:hover{color:#a34016}
+.tag,section:before{font:700 12px/1.5 system-ui;letter-spacing:.14em;color:var(--teal);text-transform:uppercase}
+header p{font-size:18px}
+nav{background:#fbfdfdf7;border-block:1px solid var(--line);position:sticky;top:0;z-index:20}
+.bar,.group,.tools,.choices,.links{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bar{justify-content:space-between;min-height:60px;padding:9px 0;font-size:15px}
+.group{flex-wrap:nowrap;min-width:0}
+button,select{font:inherit;font-weight:550;background:white;color:var(--ink);padding:.41em .7em;border:1px solid #b9cdd2;border-radius:6px;cursor:pointer;max-width:100%;min-width:0}
+button:hover,select:hover,button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+button:disabled{color:#8399a2;background:#f0f4f4;cursor:default}
+:focus-visible{outline:3px solid #e99a30;outline-offset:3px}
+#jump{width:clamp(250px,32vw,400px)}
+#progress{height:3px;position:absolute;bottom:-2px;background:var(--teal)}
+main{counter-reset:chapter}
+section{padding:46px 0;border-bottom:1px solid var(--line);counter-increment:chapter}
+section:first-child{padding-top:24px}
+section:before{content:counter(chapter,decimal-leading-zero) "   /   " attr(data-title);white-space:pre}
+.intro{display:grid;grid-template-columns:1.14fr 1fr;gap:4%;align-items:center;margin:15px 0 26px}
+#map{position:relative;margin:32px 7% 34px;line-height:1}
+#map img{width:100%;height:auto;display:block}
+#map svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;cursor:crosshair;touch-action:manipulation}
+#map b{position:absolute;font-size:14px;letter-spacing:.03em}
+#map b:nth-of-type(1){bottom:-23px;left:-6%}
+#map b:nth-of-type(2){bottom:-23px;right:-6%}
+#map b:nth-of-type(3){top:-24px;left:50%;transform:translateX(-50%)}
+.sample{border-left:4px solid var(--teal);background:var(--wash);padding:14px 18px;margin:16px 0}
+output{display:block;font-size:clamp(16px,1.55vw,19px);font-weight:650;color:var(--ink)}
+small,.small,.links,figcaption,.choices,.tools{font-size:15px;line-height:1.53}
+small,figcaption{color:#476071}
+.choices,.links{gap:8px 12px}
+.links{margin-top:22px;gap:7px 22px}
+.links a:after{content:" ↗";font-size:.87em}
+figure{margin:22px 0 26px;break-inside:avoid}
+figure .frame{display:block;border:1px solid #d6e2e4;background:white;cursor:zoom-in;border-radius:8px;overflow:hidden}
+.frame img{width:100%;height:auto;display:block;object-fit:contain}
+.viewer{display:block;width:100%;border:1px solid var(--line);border-radius:9px;margin:14px 0 26px;background:var(--wash)}
+.viewer-title{display:flex;align-items:baseline;justify-content:space-between;gap:8px 20px;flex-wrap:wrap;margin:32px 0 10px}
+.viewer-title h3{margin:0}
+.viewer-title a{font-size:15px}
+figcaption{margin:9px auto 0;max-width:102ch;text-align:center}
+.tools{margin:12px 0;gap:9px}
+.tools .which{margin-left:auto;color:var(--teal);font-weight:650}
+.tools label{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.tools button{padding:.34em .74em}
+.math{font:clamp(19px,2vw,25px)/1.65 Georgia,serif;padding:13px 18px;text-align:center;color:var(--ink);background:var(--wash);margin:18px auto;overflow-wrap:anywhere}
+.note{border-left:4px solid #cc6229;padding:6px 0 6px 20px;max-width:94ch;margin:22px 0}
+.twin{display:grid;grid-template-columns:1fr 1fr;gap:26px;align-items:start;margin:20px 0}
+.twin>div{border-top:3px solid var(--teal);padding-top:12px}
+.twin h3{margin:0 0 8px;font-size:20px}
+.scroll{overflow-x:auto;margin:20px 0 24px}
+table{border-collapse:collapse;width:100%;font-size:15px;text-align:right}
+th,td{padding:10px 13px;border-bottom:1px solid var(--line)}
+th{background:var(--wash);color:var(--ink)}
+th:first-child,td:first-child,.left td,.left th{text-align:left}
+tr.em{background:#ebf8f5;font-weight:650}
+td:first-child{font-weight:600}
+details{padding:14px 18px;border:1px solid var(--line);border-radius:6px;margin:20px 0}
+summary{color:var(--teal);cursor:pointer;font-weight:650}
+details[open] summary{margin-bottom:12px}
+footer{padding:35px 0 64px}
+li{margin-bottom:9px}
+@media(max-width:780px){
+body{font-size:16px}.intro,.twin{grid-template-columns:1fr;gap:16px}
+#map{width:84%;max-width:470px;justify-self:center;margin:30px auto}
+.bar{font-size:14px;gap:6px;justify-content:center}.group:first-child{width:100%}#jump{flex:1}
+:root{--bar:104px}header{padding:20px 0 14px}section{padding:30px 0}
+.tools .which{margin:0}button,select{padding:.36em .53em}th,td{padding:8px}figure{margin:16px 0}
+}
+@media print{nav,.choices,button,select{display:none}section{padding:20px 0}h2,h3{break-after:avoid}.frame img{max-height:80vh}}
+</style>
+</head>
+<body>
+<header>
+<div class="tag">Research update &nbsp; / &nbsp; 22 December 2026</div>
+<h1>Recovering a mixture from a BPE vocabulary</h1>
+<p>Can we estimate the share of each text source using only the learned tokens and reference documents?</p>
+</header>
+<nav aria-label="Report controls"><div class="bar">
+<div class="group"><button id="before" aria-label="Previous section">↑</button><select id="jump" aria-label="Go to section"></select><button id="after" aria-label="Next section">↓</button></div>
+<div class="group"><label for="seed">Shared seed</label><button id="prev" aria-label="Previous seed">←</button><select id="seed"></select><button id="next" aria-label="Next seed">→</button></div>
+</div><div id="progress"></div></nav>
+<main>
+<section id="simplex" data-title="The mixture simplex">
+<h2>Which mixtures produce the same vocabulary?</h2>
+<div class="intro">
+<div id="map">
+<img src="../plots/update/simplex.webp" width="1280" height="1108" alt="Garden, Sailing and Weather simplex. Darker blue represents fewer missing spellings.">
+<b>Garden</b><b>Sailing</b><b>Weather</b>
+<svg id="probe" viewBox="0 0 100 86.60254" role="img" aria-label="Click inside the triangle to inspect any whole-percentage mixture.">
+<path id="guides" stroke="#fff" stroke-width=".36" stroke-dasharray="1.1 .72" opacity=".92" fill="none"/>
+<path transform="translate(40 69.282)" d="M0 -1.65 L.42 -.52 1.6 -.5 .66 .19 .98 1.38 0 .67 -.98 1.38 -.66 .19 -1.6 -.5 -.42 -.52 Z" fill="#3cffce" stroke="#09283a" stroke-width=".25"/>
+<circle id="dot" r="2.05" cx="40" cy="69.282" stroke="#102d42" fill="none" stroke-width="1"/>
+<circle id="ring" r="2.05" cx="40" cy="69.282" stroke="#ffca47" fill="none" stroke-width=".58"/>
+</svg>
+</div>
+<div>
+<p>We trained byte pair encoding (BPE) on 500 Garden, 300 Sailing and 200 Weather notes of equal length. The <strong>star</strong> marks their byte shares, α* = (50%, 30%, 20%).</p>
+<p>Each corner is 100% of one source. Moving parallel to the opposite edge keeps that source’s share fixed. Every point sums to 100%.</p>
+<p><strong>Click the triangle</strong> or try a mixture below. At each grid point we trained BPE on weighted reference panels and counted how many of the 24 learned target spellings were missing.</p>
+<div class="sample"><output id="shares"></output><span id="score"></span></div>
+<div class="choices"><button data-mix="50,30,20">Original</button><button data-mix="42,33,25">Another match</button><button data-mix="44,26,30">Near a trap</button><button data-mix="20,25,55">Far away</button></div>
+</div></div>
+<p><strong>Read the color first.</strong> Darker blue means fewer missing spellings. The white outline approximates the region with zero missing. Cyan and pink enclose at most one and two missing, respectively. The map interpolates a grid spaced one percentage point (pp) apart. The readout snaps to a measured grid point.</p>
+<div class="math">Mismatch &nbsp; ℒ(α) = |V* ∖ V(α)| &nbsp; = &nbsp; 24 − |V* ∩ V(α)|</div>
+<p>Of 5,151 grid points, <strong>41 recover all 24 spellings through 28 different merge orders</strong>. Even a perfect vocabulary match leaves ambiguity about the source shares. If we also observe the order, seven points on a finer 0.1 pp grid within the LP bounds still reproduce it.</p>
+<figure data-pics="identifiability|vocab_overlap|synthetic_piecewise_constant" data-tabs="Matching mixtures|Overlap map|Flat regions" data-alt="Compatible mixtures and the resolution of the vocabulary and merge order"></figure>
+<p>We therefore track both <strong>vocabulary recovery</strong> and <strong>mixture error</strong> (mean absolute error across the three shares, in pp). Recovery counts any exact match under full-panel BPE. We verify estimates directly, rounding shares to a million units, because the plotted boundary is approximate.</p>
+<div class="links"><a href="no_sampling.html#lp1">Identifiability</a><a href="../plots/identifiability.webp">Matching mixtures</a><a href="vocab_overlap.csv">5,151 grid values</a></div>
+</section>
+
+<section id="lp" data-title="Recovering the mixture">
+<h2>How can a merge tell us about source shares?</h2>
+<p>BPE repeatedly joins a most frequent adjacent pair. If we know which pair won at each rank, we can replay those merges on the reference panels. Each comparison gives a linear inequality on the unknown shares. <strong>LP1</strong> solves a linear program that minimizes the total penalty for violated comparisons.</p>
+<div class="math">Guess α &nbsp; → &nbsp; sample 900 notes &nbsp; → &nbsp; train BPE &nbsp; → &nbsp; replay comparisons &nbsp; → &nbsp; solve for a new α</div>
+<p>When the order is hidden, we construct a candidate order at the current mixture and repeat this loop. A reversal changes an inequality while the scheduled substitution still goes ahead where possible.</p>
+<div class="scroll"><table class="left"><thead><tr><th>Method</th><th>Order used in the replay</th><th>Which pair does the LP favor?</th></tr></thead><tbody>
+<tr><td>LP1</td><td>True order, supplied once as a benchmark</td><td>The scheduled pair</td></tr>
+<tr><td>V0</td><td>Prioritize rules producing observed tokens as dependencies allow</td><td>The scheduled pair</td></tr>
+<tr><td>V1</td><td>Same scheduling as V0</td><td>Reverse the preference if only the competing product is observed</td></tr>
+<tr><td>V2</td><td>Keep the order from the sampled BPE fit</td><td>Same reversal rule as V1</td></tr>
+</tbody></table></div>
+<div class="viewer-title" id="original-trajectories"><h3>How does the mixture move?</h3><a id="original-link" href="index.html" target="_blank" rel="noopener">Original trajectories ↗</a></div>
+<figure id="original-plots" data-pics="alpha_{seed}|alpha_syn0.01_{seed}|alpha_syn0.001_{seed}|alpha_copies1000_{seed}|alpha_independent1000_{seed}|alpha_independent5000_{seed}|update/path_{seed}" data-tabs="Synthetic · η = 1|η = 0.01|η = 0.001|Copied 1,000|Independent 1,000|Independent 5,000|With contours" data-alt="Single-run simplex paths of V0, V1 and V2">
+<figcaption>Each column follows one algorithm from the same start. The top row shows the individual estimates, the bottom row their running average. In the six original plots, time runs from purple to yellow on a log scale. “With contours” overlays the synthetic η = 1 paths on the mismatch map.</figcaption></figure>
+<div class="viewer-title" id="merge-viewer"><h3>What changes between two BPE fits?</h3><a id="merge-link" href="merges.html" target="_blank" rel="noopener">Merge viewer ↗</a></div>
+<p>This replay follows <strong>seed 7304</strong>, the start with saved merge lists. Compare V1 updates 29 and 30 at η = 1. Both learn <code>sail</code>, but the split changes from <code>sa + il</code> to <code>s + ail</code>. A new merge pair can leave the spelling unchanged.</p>
+<iframe id="merge-replay" class="viewer" title="Merge viewer for synthetic seed 7304" height="1100" src="merges.html#method=V1&amp;eta=1&amp;step=30"></iframe>
+<h3>How close do we get?</h3>
+<p>On RedPajama we use Wikipedia, GitHub and arXiv with 128 merges. Copied reference panels reuse the target material. Independent panels use disjoint documents. Each setting has one fixed target and ten starts, so the differences across seeds measure algorithm variability conditional on that data.</p>
+<div class="scroll"><table><thead><tr><th>Mixture MAE (pp)</th><th>Fits per run</th><th>LP1, one fit</th><th>V0 mean</th><th>V1 mean</th><th>V2 mean</th></tr></thead><tbody>
+<tr><td>Synthetic</td><td>2,000</td><td>0.36</td><td>2.14</td><td><b>1.39</b></td><td>1.50</td></tr>
+<tr><td>RedPajama copied, 1,000</td><td>200</td><td>0.00</td><td>3.44</td><td>2.37</td><td><b>2.30</b></td></tr>
+<tr><td>RedPajama independent, 1,000</td><td>200</td><td>1.14</td><td>5.86</td><td>2.79</td><td><b>1.46</b></td></tr>
+<tr><td>RedPajama independent, 5,000</td><td>200</td><td>0.73</td><td>4.74</td><td><b>3.14</b></td><td>3.32</td></tr>
+</tbody></table></div>
+<p>The iterative columns use full steps (η = 1) and report the mean of all post-update mixtures. LP1 gets extra information. Why does averaging matter so much?</p>
+<div class="links"><a href="dynamics.html">Update dynamics</a></div>
+</section>
+
+<section id="trajectories" data-title="Noise and checkpoint selection">
+<h2>We find solutions early and keep walking out</h2>
+<figure data-pics="update/strips|simplex_traj_on_mismatch|rates|jumps" data-tabs="Ten seeds|Simplex · 7304|Learning rates|Jump sizes" data-alt="Sampled LP trajectories, their running averages and the effect of step size">
+<figcaption>In the color strips each row is a seed from 7301 through 7310. Read left to right over 2,000 fits. Pale blue marks a full-panel match. Orange and purple mean larger errors.</figcaption></figure>
+<p>All ten V1 paths have visited a solution by fit 47, and all ten V2 paths by fit 85. During fits 1,501–2,000, the current estimates match only <strong>25.4% for V1 and 22.1% for V2</strong>. Both cumulative averages match at every one of those checkpoints. V0’s average matches only 29.8% of the time.</p>
+<p>V1’s mixture MAE falls from 3.97 pp for the final iterate to 1.39 pp for the average. Reducing η to 0.01 leaves the last iterate at 4.11 pp. At η = 0.001 the late movement is just 0.0024 pp per step, yet the final error is 12.28 pp. A small step is a poor stopping signal.</p>
+<h3 id="truth">What if we start at the original mixture?</h3>
+<figure data-pics="update/truth" data-alt="Mixture errors at five checkpoints for 200 sampled trajectories started at the original mixture">
+<figcaption>Orange averages the errors of individual estimates. Green scores each run’s cumulative average. Purple first averages across 200 independent runs at the same update, then measures its error.</figcaption></figure>
+<p>After one V1 update, only 25% of runs return exactly to 50/30/20. The average individual error grows from 0.68 to 2.54 pp by step ten. The mean across runs stays much closer. With exact weights, V1 instead moves to 49.46/30.11/20.43 and stays there with the correct merge list and zero slack.</p>
+<h3 id="checkpoints">Can a good sampled vocabulary pick a checkpoint?</h3>
+<p>At each iteration, the sampled BPE score belongs to the <strong>input</strong> mixture. The LP then proposes an <strong>output</strong>. We retrospectively selected inputs with the smallest sampled mismatch in each run and compared several ways to use them.</p>
+<figure data-pics="update/checkpoints|alpha_vs_missing|simplex_stochastic_realized_zoom" data-tabs="Selection rules|Mismatch vs. error|One path · 7304" data-alt="Checkpoint rules compared by mixture MAE, and the relationship between sampled mismatch and mixture error">
+<figcaption>Ten starts per method. A random best input breaks ties uniformly. The last output after a best input uses the final such tie. The bottom bar uses every LP output.</figcaption></figure>
+<p>For V1, a randomly selected best input gives 2.73 pp MAE. Averaging those inputs gives 1.60 pp. Using all outputs does better at 1.39 pp. V0 benefits from filtering, so the same rule need not work for every algorithm. These comparisons score mixture error. A usable stopping rule would also have to account for the cost of checking candidates.</p>
+<div class="links"><a href="dec19_update.html#sec-q1">Truth-start results and late dynamics</a><a href="dec19_update.html#sec-q2">Checkpoint analysis</a><a href="../plots/simplex_traj_on_mismatch.webp">Trajectory overlay</a><a href="dynamics.html">Learning rates</a></div>
+</section>
+
+<section id="exact" data-title="Noiseless corpus frequencies">
+<h2>What if we remove randomness before training BPE?</h2>
+<p class="note"><strong>“Noiseless” here means exact input frequencies.</strong> At each α we weight the complete source panels, then fit BPE once and solve one LP. The mixture can still change. In the next section we remove variation at the output of the same procedure.</p>
+<figure data-pics="simplex_exact_on_mismatch|noise_early|noise_changes|noise_accuracy" data-tabs="Exact simplex|First 50 steps|Merge changes|Mixture error" data-alt="Exact-weight LP paths from ten starts and comparison with rounded and sampled inputs">
+<figcaption>Top row of the simplex view follows seed 7304. The bottom row overlays all ten starts. Compare the endpoints to the small white region.</figcaption></figure>
+<p>All 30 exact runs repeat a fixed merge list by update 14. <strong>None ever recover all 24 spellings.</strong> Rounding the shares to whole counts out of 900 while retaining within-source averages gives 29 fixed lists and one two-step cycle. V1’s final mixture error with exact weights is 6.35 pp.</p>
+<h3 id="trap">Why would the LP keep choosing the wrong vocabulary?</h3>
+<p>At update 8 of V1 seed 7304, the LP returns (31, 18, 21)/70, or 44.29/25.71/30.00%. The next fit learns <code>ail</code> and <code>ow</code> in place of <code>sa</code> and <code>sail</code>. At native rank 20 the advantage of <code>ail</code> over <code>sa</code> is 450(W − S), where W and S are the Weather and Sailing shares.</p>
+<div class="scroll"><table><thead><tr><th>Same replay, different restrictions</th><th>Minimum total slack</th></tr></thead><tbody>
+<tr class="em"><td>Allow the LP to choose freely</td><td>0.00687</td></tr>
+<tr><td>Require Sailing ≥ Weather</td><td>0.00833</td></tr>
+<tr><td>Force 50/30/20</td><td>0.01977</td></tr>
+</tbody></table></div>
+<p>V1 reverses the comparison to favor <code>sa</code>. The LP can pay slack for violating it, and correcting it costs more elsewhere in this replay. The solver returns the same mixture, so the same wrong list comes back.</p>
+<figure data-pics="synthetic_exact_vector_field" data-alt="One noiseless step across a five-point grid and close-up of the solution region">
+<figcaption>Each arrow starts a new experiment. On this coarse plot white dots mark short steps. To identify fixed grid points we separately check equality of input and output.</figcaption></figure>
+<p>On the 1 pp grid, we find <strong>33 incorrect fixed points for V0, 6 for V1 and 7 for V2</strong>. V1 and V2 have fewer traps on this grid. The counts leave open what happens between grid points.</p>
+<div class="links"><a href="no_sampling.html#explore">Sampled, rounded and exact paths</a><a href="no_sampling.html#fixed">The rank-20 comparison</a><a href="../plots/synthetic_exact_vector_field.webp">Noiseless vector field</a></div>
+</section>
+
+<section id="fields" data-title="The expected LP update">
+<h2>What if we remove randomness after solving the LP?</h2>
+<p>Hold α fixed. Draw 900 notes, train BPE, solve the LP and record the proposal. Repeat independently and average the proposals. In the limit this gives a second deterministic map. Let C denote corpus frequencies and T the entire BPE and LP procedure.</p>
+<div class="twin">
+<div><h3>Average the input</h3><p>Use the expected counts once. On our grid, the domain shares correspond to whole document counts.</p><div class="math">T(𝔼[C ∣ α])</div></div>
+<div><h3>Average the output</h3><p>Keep the variation in which merges win. Average the resulting solutions at that same α.</p><div class="math">F(α) = 𝔼[T(C) ∣ α]</div></div>
+</div>
+<figure data-pics="lp_field/zoom|lp_field/field|lp_field/states|lp_field/direction" data-tabs="Near the solution|Full simplex|Individual draws|Direction checks" data-alt="Noiseless input and sampled mean LP proposals compared across the three algorithms">
+<figcaption>Compare the rows within each column. The mean arrows use 128 draws per point. The rings describe uncertainty in those means. A white dot in the zoom means a displacement below 0.8 pp.</figcaption></figure>
+<p>A small change in pair counts can switch a winner, change subsequent merges and lead to a different LP. The <strong>mean displacement</strong> b(α) = F(α) − α can therefore differ from the step using exact weights. It also need not point down the gradient of expected vocabulary mismatch.</p>
+<div class="viewer-title" id="dense-fields"><h3>Compare the two updates at any of 5,151 mixtures</h3><a href="lp_dense.html" target="_blank" rel="noopener">Full LP field viewer ↗</a></div>
+<p>Click either plot to select the same starting point in both panels. Zoom in to compare the pink steps. The left panel uses exact frequencies, and the right averages 128 independently sampled LP proposals. Try <strong>50 / 30 / 20</strong> and switch methods while keeping the point fixed.</p>
+<iframe id="lp-zoom" class="viewer" title="Synchronized zoom for exact and mean sampled LP fields on the 1 pp grid" height="1040" src="lp_dense.html"></iframe>
+<h3>Does the mean step point toward the white region?</h3>
+<p>On the original coarse grid the mean V1 and V2 proposals moved closer at all 16 points missing one or two spellings. Only three proposals per method actually reduced the missing count. The full 1 pp grid includes 455 such inputs.</p>
+<div class="scroll"><table><thead><tr><th>Closer to the plotted region</th><th>V0</th><th>V1</th><th>V2</th></tr></thead><tbody>
+<tr><td>Exact input weights</td><td>377/455</td><td>436/455</td><td>430/455</td></tr>
+<tr><td>Mean sampled proposal</td><td>405/455</td><td>437/455</td><td>433/455</td></tr>
+</tbody></table></div>
+<p>These counts use uncapped steps and shortest distance to the interpolated region. Small changes depend on grid resolution and sampling error. Both V1 and V2 already move closer at most inputs with exact weights. To understand the different trajectories, we also need to see how much individual steps vary.</p>
+<div class="links"><a href="lp_mean.html">Mean-field comparison</a><a href="lp_dense.html">Explore all 5,151 inputs</a><a href="lp_mean.html#dots">White dots and uncertainty</a><a href="lp_mean.html#direction">Coarse-grid checks</a></div>
+</section>
+
+<section id="sampling" data-title="Sampling variability">
+<h2>How much can change at a fixed mixture?</h2>
+<figure data-pics="synthetic_vocab_variance|synthetic_mismatch_zoom|synthetic_mismatch_gradient|simplex_stochastic_realized" data-tabs="Across the simplex|Near the boundary|Expected loss gradient|Realized scores · 7304" data-alt="Spatial variation of sampled vocabulary mismatch and differences between vocabularies">
+<figcaption>Ten independent 900-note BPE fits at each of 5,151 mixtures. The white outline comes from a separate full-panel check.</figcaption></figure>
+<p>At 50/30/20 the sampled fits miss <strong>0.70 spellings on average</strong>. We observe six vocabularies and ten merge orders. Two draws differ by about one spelling out of 24. The sampled score can fluctuate even when the mixture is correct.</p>
+<h3>How far can a single proposal move?</h3>
+<figure data-pics="lp_field/states" data-alt="Individual proposals at the trapped V1 mixture and the original mixture, with average, exact and rounded proposals">
+<figcaption>Each cloud contains 1,024 proposals from a single input. Compare the pink diamond with the individual outcomes and the rounding control.</figcaption></figure>
+<p>From the V1 trap, the mean proposal moves to 45.64/25.67/28.69 and still misses two spellings. Yet 2.1% of individual proposals recover everything. Rounding alone to 399/231/270 notes moves the exact-weight proposal to 47.37/24.56/28.07, so some of the shift comes from integer allocation.</p>
+<p>At 45/35/20 a sampled V1 step travels 1.92 pp on average. The displacement of the mean proposal is only 0.18 pp. <strong>Large moves in different directions can cancel.</strong> What would happen if we suppressed these excursions?</p>
+<div class="links"><a href="lp_mean.html#trap">Individual proposals</a><a href="../plots/synthetic_vocab_variance.webp">Vocabulary stability</a><a href="../plots/synthetic_mismatch_zoom.webp">Boundary detail</a><a href="dec19_update.html#sec-q1">Merge dynamics</a></div>
+</section>
+
+<section id="averaging" data-title="Annealing and V3">
+<h2>Should we smooth the path or the reported estimate?</h2>
+<p>A running average leaves the next draw alone. Annealing and proposal averaging both change where we draw next. We tested them separately on the original synthetic target.</p>
+<h3 id="annealing">Annealing shrinks the step</h3>
+<div class="math">α<sub>t+1</sub> = α<sub>t</sub> + η<sub>t</sub> (T<sub>t</sub> − α<sub>t</sub>)</div>
+<figure data-pics="update/annealing|anneal_exponential_{seed}|anneal_constant_1_{seed}|anneal_constant_0.1_{seed}|annealing" data-tabs="Ten seeds|Decay to 0.1|Fixed 1|Fixed 0.1|Error curves" data-alt="Final and averaged recovery across schedules, or individual trajectories for each schedule">
+<figcaption>On the seed grid, the upper half scores the last estimate and the lower half scores the whole trajectory average. Each group compares four schedules over 10,000 fits.</figcaption></figure>
+<p>Decaying η from 1 to 0.1 cuts V1’s late movement about ninefold. Across both exponential schedules, <strong>0 of 60 final iterates</strong> recover the vocabulary. With η fixed at 1, the V1 and V2 trajectory averages each recover it on 10/10 seeds.</p>
+<h3 id="v3">V3 averages independent proposals before moving</h3>
+<p>Freeze α, draw K independent corpora and solve V2 separately on each. Move to their arithmetic mean with η = 1. Each proposal uses 900 notes. For K = 1 this reproduces the original V2 path.</p>
+<div class="math">α<sub>t+1</sub> = (1/K) ∑<sub>k=1</sub><sup>K</sup> T(α<sub>t</sub>, ξ<sub>t,k</sub>)</div>
+<p>At a given mixture, this leaves the conditional mean unchanged and divides the proposal covariance by K. The next batch starts from the new state. The first comparison gives every run <strong>2,000 LP proposals</strong>.</p>
+<figure data-pics="v3/field_500_{seed}|v3/full_{seed}|v3/late_{seed}|v3/endpoints" data-tabs="Last 500 proposals|Full simplex|Late zoom|All endpoints" data-alt="V2 and V3 trajectories under a common proposal budget">
+<figcaption>In the field overlay, pale arrows show the estimated V2 drift. Gold shows actual moves. Try seed 7303 to compare the range of the paths.</figcaption></figure>
+<figure data-pics="v3/loss_2000|v3/loss_400" data-tabs="All 2,000 proposals|First 400" data-alt="Seven groups of ten seed rows across V2, its running average and the V3 schedules">
+<figcaption>Each row within a group is one seed. During a batch the last completed estimate remains visible. The increasing and decreasing schedules use the same batches in reverse order.</figcaption></figure>
+<div class="scroll"><table><thead><tr><th>Batch size</th><th>Moves</th><th>Ever matched</th><th>Final match</th><th>Mean of all proposals matched</th></tr></thead><tbody>
+<tr class="em"><td>1 · V2</td><td>2,000</td><td>10/10</td><td>2/10</td><td>10/10</td></tr>
+<tr><td>4</td><td>500</td><td>7/10</td><td>1/10</td><td>1/10</td></tr>
+<tr><td>16</td><td>125</td><td>3/10</td><td>0/10</td><td>0/10</td></tr>
+<tr><td>80</td><td>25</td><td>0/10</td><td>0/10</td><td>0/10</td></tr>
+<tr><td>1 → 64</td><td>125</td><td>7/10</td><td>0/10</td><td>0/10</td></tr>
+<tr><td>64 → 1</td><td>125</td><td>7/10</td><td>1/10</td><td>0/10</td></tr>
+</tbody></table></div>
+<p>With increasing batches all seven successful seeds first hit by proposal 56. In reverse, every first hit came after proposal 1,500. For the last column we give every proposal equal weight. Even this common reporting rule cannot make up for the different places the algorithms visit.</p>
+<div class="links"><a href="annealing.html#simplex">Annealing trajectories</a><a href="annealed_recovery.html">Exact recovery by schedule</a><a href="v3.html#field">Fixed-budget V3</a><a href="averaging_study.html#budget">Matched budgets</a></div>
+</section>
+
+<section id="gaussian" data-title="Equal moves and Gaussian simulations">
+<h2>Do large batches just need more moves?</h2>
+<p>We now allow <strong>2,000 updates at every K</strong>. At K = 80 that costs 160,000 LP proposals per seed. The last 500 moves show how tightly the large batches cluster. Switch to the Gaussian simulation for the same starting mixture and window.</p>
+<div class="tools"><label>Moves <select id="windowSize"><option value="500">Last 500</option><option value="100">Last 100</option><option value="2000">All 2,000</option></select></label></div>
+<figure data-pics="v3_moves/real_{windowSize}_{seed}|v3_moves/sim_{windowSize}_{seed}" data-tabs="Sampled LP|Gaussian simulation" data-alt="Equal-move paths for batch sizes 1, 8, 16, 32 and 80">
+<figcaption>The cross averages all 2,000 post-update states. The diamond marks the last state. The simulation displays replicate one for each seed. It has its own random draws.</figcaption></figure>
+<p>At K = 1 all ten path averages recover the vocabulary. At each larger K tested here, <strong>none of the ten path averages recover it</strong>. The extra moves let some paths briefly enter the region, but the gap in final averages persists.</p>
+<h3>Can the mean and covariance reproduce this behavior?</h3>
+<div class="math">α<sub>t+1</sub> ≈ α<sub>t</sub> + b̂(α<sub>t</sub>) + L(α<sub>t</sub>) z<sub>t</sub> / √K</div>
+<p>At each grid point, 128 independent proposals estimate the mean change b̂ and single-proposal covariance Σ. We interpolate both within grid triangles. L is a matrix square root with LLᵀ = Σ, and z is a fresh two-dimensional standard Gaussian. Independence gives the 1/√K noise scaling. Gaussian shape and interpolation are assumptions.</p>
+<div class="scroll"><table><thead><tr><th>K</th><th>LP spread (pp)</th><th>Simulated spread (pp)</th><th>LP mean hits</th><th>Simulated mean hits</th></tr></thead><tbody>
+<tr class="em"><td>1</td><td>4.755</td><td>4.761</td><td>10/10</td><td>195/200</td></tr>
+<tr><td>8</td><td>0.567</td><td>0.641</td><td>0/10</td><td>4/200</td></tr>
+<tr><td>16</td><td>0.400</td><td>0.434</td><td>0/10</td><td>0/200</td></tr>
+<tr><td>32</td><td>0.282</td><td>0.304</td><td>0/10</td><td>0/200</td></tr>
+<tr><td>80</td><td>0.174</td><td>0.192</td><td>0/10</td><td>0/200</td></tr>
+</tbody></table></div>
+<p class="small">Spread is the root mean square distance from each path’s own last-500 mean, averaged across paths. Mean hits score the complete 2,000-state average. Twenty simulations per start share one estimated field.</p>
+<p>The simulations reproduce the sharp decline in spread and recovery. At K = 1 they overestimate the typical late step (1.302 vs. 1.053 pp). Discrete LP outcomes, rare jumps and changes within a grid cell can all be lost.</p>
+<div class="links"><a href="v3.html#moves">Compare both paths side by side</a><a href="v3.html#model">Gaussian model</a><a href="v3.html#comparison">Full comparison</a></div>
+</section>
+
+<section id="balance" data-title="Why averaging can work">
+<h2>Can incorrect mixtures average to a solution?</h2>
+<figure data-pics="averaging/misses" data-alt="Ten V2 runs showing only incorrect mixtures and their within-seed averages">
+<figcaption>Gold points each miss at least one spelling. The pink diamond averages only those points. The plus averages the full path. Seed 7304 is the one exception.</figcaption></figure>
+<p>Remove every successful estimate from the final calculation. The remaining mixtures average to a solution on <strong>10/10 V1 runs, 9/10 V2 runs and 2/10 V0 runs</strong>. On V2 seed 7301, none of the 1,473 retained estimates recover the vocabulary, but their mean does.</p>
+<p>Successful visits still affected the next draw. This retrospective calculation removes them only from the reported average. History matters too. Using just the last 500 V2 steps gives 8/10 successful means, compared with 10/10 using the whole path.</p>
+<h3>How much does the balance between regions matter?</h3>
+<figure data-pics="update/centers" data-alt="Two late V3 cluster centers and exact vocabulary mismatch along their connecting segment">
+<figcaption>The white outline is the approximate matching region. Each dot on the right is a separate full-panel BPE check at a 5% increment in the interpolation weight.</figcaption></figure>
+<p>For K = 80, we averaged each seed’s final 500 states, then grouped seeds by whether their mean Weather share exceeded 20%. Seven cluster near A (48.64/24.81/26.55), and three near B (50.30/33.28/16.43). Both centers miss spellings. An equal blend matches, while a 70/30 blend misses one. At K = 8, 16 and 32 the same interpolation checks give the same scores.</p>
+<p class="note"><strong>A working hypothesis.</strong> The K = 1 chain may spend enough time in different regions for its errors to cancel. The line between the two centers shows how this could work. It leaves open whether those centers attract nearby states and whether the actual time spent around them explains V2’s success.</p>
+<details><summary>Why a stationary mean can differ from a fixed point</summary>
+<p>If the process has an ergodic stationary distribution π, a long trajectory average can approach its mean μ. Stationarity implies 𝔼<sub>π</sub>[b(α)] = 0. A nonlinear drift can still have b(μ) ≠ 0. A genuine fixed point of the mean map would require b(μ) = 0. Our finite paths do not establish stationarity.</p></details>
+<div class="links"><a href="averaging_study.html">Averaging study</a><a href="averaging_notes.html">Discussion notes</a><a href="averaging_checks.csv">Per-seed checks</a><a href="v3.html#moves">Inspect the clusters</a></div>
+</section>
+
+<section id="search" data-title="Direct vocabulary search">
+<h2>Can we optimize the missing count directly?</h2>
+<p>The LP uses merge comparisons as a proxy. In three domains we can also try mixtures directly, train BPE and score the vocabulary. On the exact 1 pp grid, genetic search finds a match within 128 evaluations on all 1,000 trials. Only 25 winners are the original mixture.</p>
+<figure data-pics="search_winners_100|overlap_search|search_winners_1000000" data-tabs="Winners · 1 pp|Search curves|Winners · fine grid" data-alt="Genetic, mutation and random search on the vocabulary overlap landscape">
+<figcaption>At 64 evaluations, 93.8% of genetic searches, 80.6% of mutation-only searches and 38.4% of random searches have found a match on the 1 pp grid. All use the same first 16 candidates per trial.</figcaption></figure>
+<h3 id="v05">V0.5 compares two nearby mixtures</h3>
+<p>Pick a random direction on the triangle. Probe equal distances on either side using shared document randomness. Step toward the side missing fewer spellings and stay still on ties. The radius shrinks from 6 to 2 pp and the step from 4 to 0.5 pp. Each update costs two BPE fits.</p>
+<div class="tools"><label>Training <select id="training"><option value="sampled">Sampled</option><option value="exact">Exact weights</option></select></label></div>
+<figure data-pics="v05/visits_{training}|v05/full_synthetic_{training}_{seed}|mismatch_{training}_100|mismatch_{training}_2000" data-tabs="Ten seeds|Simplex|First 100 fits|All fits · lines" data-alt="Four algorithms compared by current and average vocabulary mismatch across seeds">
+<figcaption>Each method receives 2,000 BPE fits. V0.5 gets 1,000 paired updates. Full-panel checks are separate from the fit budget.</figcaption></figure>
+<div class="scroll"><table><thead><tr><th>Sampled training</th><th>Final match</th><th>Final mean matches</th><th>Current match over final 500 fits</th></tr></thead><tbody>
+<tr><td>V0</td><td>0/10</td><td>4/10</td><td>6.9%</td></tr>
+<tr class="em"><td>V0.5</td><td>10/10</td><td>9/10</td><td>94.9%</td></tr>
+<tr><td>V1</td><td>1/10</td><td>10/10</td><td>25.4%</td></tr>
+<tr><td>V2</td><td>2/10</td><td>10/10</td><td>22.1%</td></tr>
+</tbody></table></div>
+<p>With exact weights, V0.5 succeeds on eight starts. On seeds 7304 and 7310 it stalls five spellings short. The last 986 probe pairs tie on each run. Even without document sampling, V0.5 still draws random directions.</p>
+<figure data-pics="v05/field|v05/stalls|v05/retention|v05/selection" data-tabs="Probe radius|Plateaus|Time inside|Best probes" data-alt="How probe radius, ties and score selection affect zeroth-order search">
+<figcaption>At a 6 pp radius, all 32 tested directions tie at 2 of 171 locations. At a 2 pp radius this happens at 49 locations. A narrower probe can lose the signal on a flat region.</figcaption></figure>
+<div class="links"><a href="overlap_search.html#simplex">Step through genetic search</a><a href="v05.html">V0.5 report</a><a href="v05.html#zo-inspect">Inspect a probe pair</a><a href="mismatch_lines.html">Four-method comparison</a></div>
+</section>
+
+<section id="hybrid" data-title="V1.5 and real text">
+<h2>Can the LP give direct search a faster start?</h2>
+<p>V1.5 runs V1 for ten fits and starts V0.5 at the last LP estimate. The refinement average starts fresh. We also tried handing off the average of the LP prefix and switching at other budgets.</p>
+<div class="tools"><label>Training <select id="hyMode"><option value="exact">Exact weights</option><option value="sampled">Sampled</option></select></label></div>
+<figure data-pics="hybrid/{hyMode}_10_early|hybrid/{hyMode}_10_{seed}|hybrid/{hyMode}_10" data-tabs="Early recovery|Simplex|All fits" data-alt="Ten-fit handoff from V1 to V0.5 compared with both controls">
+<figcaption>The two middle columns compare starting refinement at the last LP estimate and at the LP prefix mean. The dashed line on the strips marks the switch.</figcaption></figure>
+<p>With exact weights, every seed has found a solution by <strong>fit 24</strong> after switching from the last V1 estimate. All refinement averages stay inside from fit 42 onward. With sampling, the last first hit comes by <strong>fit 30</strong>, compared with fit 448 for pure V0.5 and fit 47 for V1. These are retrospective first hits. The algorithm continues to run after them.</p>
+<h3>Does the early gain carry over to RedPajama?</h3>
+<div class="tools"><label>Reference panel <select id="rp"><option value="copies_1000">Copied · 1,000</option><option value="independent_1000">Independent · 1,000</option><option value="independent_5000">Independent · 5,000</option></select></label></div>
+<figure data-pics="hybrid_real/redpajama_{rp}_early|hybrid_real/redpajama_{rp}_10_{seed}|hybrid_real/redpajama_{rp}|v05/full_redpajama_{rp}_{seed}" data-tabs="Checkpoint curves|Hybrid simplex|Endpoints by seed|All four methods" data-alt="RedPajama checkpoint curves, individual paths and endpoint heatmaps">
+<figcaption>Ten paired seeds per panel. The checkpoint curves use three fresh draws per seed. The simplex backgrounds use weighted full panels on a 2 pp grid. Scores count missing spellings out of 128.</figcaption></figure>
+<p>At the 25-fit checkpoint, the hybrid misses 4.43, 3.53 and 2.97 fewer spellings than V0.5 on the three panels, respectively. It is within 0.44 spellings of V1 on every panel. At 200 fits its largest advantage over V0.5 is 0.43 spellings. <strong>The clearest benefit is earlier progress.</strong></p>
+<p>Independent references change the evaluation. Even at the original shares, the 1,000 and 5,000 settings miss nine and four spellings on the full panels. Their best tested grid points miss eight and two. We do not know whether an exact match exists between grid points.</p>
+<div class="links"><a href="hybrid.html">Synthetic switch sweep</a><a href="hybrid_real.html">RedPajama validation</a><a href="hybrid_real.html#heat">Paired seed comparisons</a><a href="v05.html#final">V0.5 benchmarks</a></div>
+</section>
+
+<section id="targets" data-title="Alternative targets">
+<h2>Does averaging work when the target changes?</h2>
+<p>We kept the reference panels fixed and trained a new target vocabulary for each mixture. Compare the white regions with the lower group of strips. Each column within a strip is one seed.</p>
+<figure data-pics="mixtures/overview" data-alt="Five exact mismatch landscapes and seed-level final and average outcomes">
+<figcaption>The maps count matching grid points, a rough indication of region size. Each method has ten completed runs on each target.</figcaption></figure>
+<div class="scroll"><table><thead><tr><th>Target</th><th>Matching grid points</th><th>V1 mean</th><th>V2 mean</th><th>V3 mean, K = 8</th><th>V3 mean, K = 80</th></tr></thead><tbody>
+<tr><td>50 / 30 / 20</td><td>41</td><td>10/10</td><td>10/10</td><td>0/10</td><td>0/10</td></tr>
+<tr><td>34 / 33 / 33</td><td>2</td><td>0/10</td><td>0/10</td><td>0/10</td><td>0/10</td></tr>
+<tr><td>20 / 50 / 30</td><td>119</td><td>0/10</td><td>0/10</td><td>0/10</td><td>0/10</td></tr>
+<tr><td>30 / 20 / 50</td><td>60</td><td>10/10</td><td>10/10</td><td>4/10</td><td>4/10</td></tr>
+<tr><td>70 / 20 / 10</td><td>11</td><td>10/10</td><td>10/10</td><td>10/10</td><td>10/10</td></tr>
+</tbody></table></div>
+<p>Each cell scores the average of 2,000 moves. V1 and V2 use 2,000 proposals per run. V3 uses 16,000 at K = 8 and 160,000 at K = 80. The two batch sizes give the same number of successful averages on each target.</p>
+<div class="tools"><label>Target <select id="target"><option>20 / 50 / 30</option><option>70 / 20 / 10</option><option>34 / 33 / 33</option><option>30 / 20 / 50</option><option>50 / 30 / 20</option></select></label></div>
+<figure data-pics="mixtures/{target}_full_{seed}|mixtures/{target}_late_{seed}|mixtures/{target}_loss" data-tabs="Simplex|Last 500 moves|Ten seeds" data-alt="Alternative target trajectories and seed-wise recovery">
+<figcaption>Change the target while keeping the same start. On the paths, the lower row averages all updates through the displayed step.</figcaption></figure>
+<p class="note"><strong>Region size alone cannot explain success.</strong> V1 and V2 averages fail on every start for 20/50/30, with 119 compatible grid points. They succeed on every start for 70/20/10, with just 11. Even V3 with K = 8 succeeds on this latter target.</p>
+<h3>What would distinguish the explanations?</h3>
+<ol>
+<li><strong>Test attraction.</strong> Restart near each cluster center and measure drift on several sides. Estimate how often different batch sizes escape and return.</li>
+<li><strong>Test cancellation.</strong> Estimate the mean mixture in each frequently visited region and ask whether visit frequencies predict recovery on held-out paths.</li>
+<li><strong>Test practical recovery.</strong> Compare the hybrid, LP averages and direct search on new targets and fresh panels. Include the cost of any candidate checks used for stopping.</li>
+</ol>
+<div class="links"><a href="mixtures.html">All target results</a><a href="mixtures.html#fields">Target-specific fields</a><a href="mixtures.html#visits">Recovery by seed</a></div>
+</section>
+</main>
+<footer>
+<div class="tag">Supporting material</div>
+<div class="links"><a href="dec19_update.html">December 19 report</a><a href="index.html">Original viewer</a><a href="averaging_notes.html">Averaging discussion</a><a href="averaging_study.html">Averaging evidence</a><a href="../README.md">Report directory</a><a href="#simplex">Back to the simplex</a></div>
+<div class="links"><a href="update_notes/AVERAGING.txt">AVERAGING.md</a><a href="update_notes/RESEARCH_PLAN.txt">RESEARCH_PLAN.md</a><a href="update_notes/V05.txt">V05.md</a><a href="update_notes/V3.txt">V3.md</a></div>
+<p class="small">The controls above share one seed across experiments. Figures showing a fixed example name its seed. Open any plot at full resolution by clicking it.</p>
+</footer>
+<script src="update_grid.js"></script>
+<script src="update_sizes.js"></script>
+<script>
+'use strict';
+const el=id=>document.getElementById(id), all=q=>[...document.querySelectorAll(q)];
+const jump=el('jump'), seed=el('seed'), sections=all('main section'), entries=[];
+sections.forEach((s,i)=>jump.add(new Option((i+1)+'   ·   '+s.dataset.title,s.id)));
+for(let n=7301;n<=7310;n++)seed.add(new Option(n,n));
+seed.value='7303';
+for(const o of el('target').options)o.value=o.text.replaceAll(' / ','_');
+function gotoSection(i){if(sections[i])location.hash=sections[i].id}
+jump.onchange=()=>gotoSection(jump.selectedIndex);
+el('before').onclick=()=>gotoSection(jump.selectedIndex-1);
+el('after').onclick=()=>gotoSection(jump.selectedIndex+1);
+function track(){
+ const limit=document.querySelector('nav').offsetHeight+35;
+ let i=sections.findLastIndex(s=>s.getBoundingClientRect().top<limit);
+ if(window.scrollY+innerHeight>=document.documentElement.scrollHeight-3)i=sections.length-1;
+ jump.selectedIndex=Math.max(i,0);
+ el('before').disabled=i<1;
+ el('after').disabled=i===sections.length-1;
+ el('progress').style.width=100*(jump.selectedIndex+1)/sections.length+'%';
+}
+function draw(item){
+ const {link,img,paths,tabs,stamp}=item;
+ const key=paths[item.index];
+ if(link.closest('#original-plots')){
+   const setting=[2,1,0,3,4,5,2][item.index];
+   el('original-link').href='index.html#setting='+setting+'&seed='+seed.value;
+ }
+ const path=key.replace(/\{(\w+)\}/g,(_,id)=>el(id).value);
+ stamp.textContent=key.includes('{seed}')?'Seed '+seed.value:'';
+ tabs.forEach((b,j)=>b.setAttribute('aria-pressed',j===item.index));
+ if(img.dataset.path===path)return;
+ const dims=plotSizes[path];
+ if(dims){img.width=dims[0];img.height=dims[1]}
+ img.dataset.path=path;
+ link.href=img.src='../plots/'+path+'.webp';
+ link.title='Open full-size plot';
+ img.alt=item.alt+(tabs.length?' · '+tabs[item.index].textContent:'')+' '+stamp.textContent;
+}
+for(const fig of all('figure[data-pics]')){
+ const paths=fig.dataset.pics.split('|'), labels=fig.dataset.tabs?.split('|')||[];
+ const tools=document.createElement('div'),link=document.createElement('a'),img=document.createElement('img'),stamp=document.createElement('span');
+ const item={paths,link,img,stamp,index:0,alt:fig.dataset.alt,tabs:[]};
+ entries.push(item);
+ tools.className='tools';stamp.className='which';link.className='frame';
+ link.target='_blank';link.rel='noopener';img.loading='lazy';img.decoding='async';
+ labels.forEach((name,i)=>{
+   const b=document.createElement('button');b.textContent=name;
+   b.onclick=()=>{item.index=i;draw(item)};
+   tools.append(b);item.tabs.push(b);
+ });
+ tools.append(stamp);link.append(img);fig.prepend(link);
+ if(labels.length||paths[0].includes('{seed}'))fig.prepend(tools);
+ draw(item);
+}
+function refresh(){entries.forEach(draw);track()}
+// Keep the original canvases and controls, with the report as the only scrolling page.
+function attachViewer(frame){
+ const doc=frame.contentDocument;
+ if(!doc?.body||doc.URL==='about:blank'||doc.body.dataset.embedded)return;
+ doc.body.dataset.embedded='true';
+ const style=doc.createElement('style');
+ style.textContent='html{overflow:hidden}body{margin:0 auto;padding:12px 18px;max-width:none}body>small:first-of-type,body>h1,body>a:first-of-type{display:none}nav{gap:12px}details{margin:12px 0}summary{cursor:pointer;color:#006e64;font-weight:600}';
+ doc.head.append(style);
+ for(const a of doc.links){a.target='_blank';a.rel='noopener'}
+ if(frame.id==='merge-replay'){
+   function fold(node,title){
+     const details=doc.createElement('details'),summary=doc.createElement('summary');
+     summary.textContent=title;
+     node.before(details);details.append(summary,node);
+   }
+   fold(doc.getElementById('compare').closest('section'),'Compare all six runs');
+   fold(doc.getElementById('rules').closest('table'),'Show all 24 merges at this update');
+   const syncLink=()=>el('merge-link').href=doc.URL;
+   syncLink();
+   new MutationObserver(syncLink).observe(doc.getElementById('detail'),{childList:true});
+ }else{
+   const extra=doc.querySelector('body > h2');
+   if(extra)for(let n=extra;n;n=n.nextElementSibling)n.hidden=true;
+ }
+ const resize=()=>{frame.height=Math.ceil(doc.body.getBoundingClientRect().height)+2};
+ new ResizeObserver(resize).observe(doc.body);
+ resize();
+}
+for(const frame of all('iframe.viewer')){
+ frame.addEventListener('load',()=>attachViewer(frame));
+ if(frame.contentDocument?.readyState==='complete')attachViewer(frame);
+}
+for(const s of all('select:not(#jump)'))s.onchange=refresh;
+function changeSeed(delta){seed.selectedIndex=(seed.selectedIndex+delta+10)%10;refresh()}
+el('prev').onclick=()=>changeSeed(-1);el('next').onclick=()=>changeSeed(1);
+const height=Math.sqrt(.75);
+function inspect(g,s,w){
+ const x=s+w/2,y=(100-w)*height,offset=g*101-g*(g-1)/2+s;
+ const loss=parseInt(overlapGrid[offset],16);
+ for(const id of ['dot','ring']){el(id).setAttribute('cx',x);el(id).setAttribute('cy',y)}
+ el('guides').setAttribute('d',
+   'M'+w/2+' '+y+'H'+(100-w/2)+' M'+s+' '+(100*height)+'L'+(50+s/2)+' '+(s*height)+
+   ' M'+(100-g)+' '+(100*height)+'L'+(50-g/2)+' '+(g*height));
+ el('shares').textContent=g+'% Garden · '+s+'% Sailing · '+w+'% Weather';
+ el('score').textContent=(24-loss)+' of 24 target spellings recovered · '+loss+' missing';
+ all('[data-mix]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mix===[g,s,w].join(',')));
+}
+for(const b of all('[data-mix]'))b.onclick=()=>inspect(...b.dataset.mix.split(',').map(Number));
+el('probe').onclick=e=>{
+ const rect=el('probe').getBoundingClientRect(),w=100*(1-(e.clientY-rect.top)/rect.height),s=100*(e.clientX-rect.left)/rect.width-w/2;
+ const a=[100-s-w,s,w];
+ if(Math.min(...a)<-0.001)return;
+ const shares=a.map(Math.floor),order=[0,1,2].sort((i,j)=>(a[j]-shares[j])-(a[i]-shares[i]));
+ const left=100-shares.reduce((x,y)=>x+y);
+ for(let i=0;i<left;i++)shares[order[i]]++;
+ inspect(...shares);
+};
+inspect(50,30,20);
+window.addEventListener('scroll',track,{passive:true});window.addEventListener('resize',track);window.addEventListener('load',track);track();
+</script>
+</body>
+</html>

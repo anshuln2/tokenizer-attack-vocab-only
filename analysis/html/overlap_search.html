@@ -1,0 +1,50 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Genetic search for a matching vocabulary</title>
+<style>
+body{max-width:1100px;margin:2em auto;padding:0 2%;font:17px/1.5 system-ui;color:#19384c;background:#f3f6fa}section{padding:18px;background:white;border-radius:12px;margin:1em 0;overflow:auto}h1,h2,p{margin:.5em 0}img{width:100%}button{font:inherit;color:#05695f;background:white;border:1px solid #99bebd;border-radius:7px;padding:6px 12px;cursor:pointer}button[aria-pressed=true]{background:#05695f;color:white}table{width:100%;text-align:right;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{padding:8px;border-bottom:1px solid #dee7ee}td:first-child,th:first-child{text-align:left}a,b{color:#006659}a{float:right}small{color:#486173}
+#plots{display:grid;grid-template-columns:repeat(3,minmax(240px,1fr));text-align:center;margin-top:16px}
+#plots svg{display:block;width:100%}#scale{display:flex;max-width:540px;margin:10px auto}
+#scale span{flex:1;text-align:center;font-size:14px;padding:3px 0}
+select{font:inherit;padding:3px}#budget{width:80%;accent-color:#007568}#count{margin-left:10px}
+@media(max-width:760px){#plots{grid-template-columns:1fr}}
+</style>
+<a href="no_sampling.html#lp1">Overlap simplex ↗</a>
+<small>SYNTHETIC BPE · EXACT WEIGHTS · 24 MERGES</small>
+<h1>Genetic search finds many mixtures with the right vocabulary</h1>
+<p>All 1,000 genetic searches on the 1 percentage point grid matched the vocabulary. Across trials, the winning mixtures covered all 41 compatible grid points. Only 25 winners were the true 50 / 30 / 20 mixture.</p>
+<section id="simplex"><h2>Where does each search look?</h2>
+<button id="coarse">1 pp · 1,000 trials</button> <button id="fine">0.0001 pp · 50 trials</button>
+<label>Seed <select id="trial"></select></label>
+<p>Each dot is one candidate. Color shows how many learned spellings match the target. The ring marks the first candidate with the highest score so far. The orange star marks the true mixture.</p>
+<div id="steps">Evaluations </div>
+<input id="budget" type="range" min="1" max="128" value="64" aria-label="Candidates evaluated"><output id="count"></output>
+<div id="plots"></div>
+<div id="scale"></div>
+<small>Hover over a dot for its evaluation number, Garden / Sailing / Weather percentages and score. All searches share their first 16 candidates. The grid selector also updates the overview and table below.</small>
+</section>
+<section><h2>Where do the winners land?</h2>
+<img id="overview" alt="Winning mixtures at 32 and 128 evaluations across all trials">
+<small>Each mark represents a winning mixture. Larger marks indicate repeated winners. Teal means an exact vocabulary match, even when the mixture differs from the orange star.</small></section>
+<section><h2>How fast does each search find a match?</h2>
+<img src="../plots/overlap_search.webp" alt="Match rates and mean absolute error versus evaluations for genetic search, mutation only and random search.">
+<small>The dotted line marks the 16 shared initial candidates. The right plots measure error on the first candidate to achieve the best overlap seen so far. The search never sees that error.</small></section>
+<section><h2>Success by evaluation budget</h2>
+<table><thead><tr><th>Search</th><th>16</th><th>32</th><th>64</th><th>128</th><th>Evaluations to 50%</th><th>MAE at 128</th></tr></thead><tbody id="results"></tbody></table>
+<p>Percentages count trials with at least one perfect vocabulary match. MAE averages absolute share errors in percentage points across all trials. The smaller fine-grid sample gives a less precise comparison.</p>
+<p>On the coarse grid, the mean genetic winner was 46.75% Garden, 31.01% Sailing and 22.25% Weather. All 41 compatible mixtures receive identical fitness. Additional search alone cannot break that tie.</p></section>
+<section><h2>What was tested</h2>
+<p>Each candidate α weights the three full reference panels. Fitness counts the intersection of learned spellings with the target, excluding 22 base symbols. Neither target merge order nor true α enters selection.</p>
+<p>Each trial starts uniformly on the simplex grid. Random search continues drawing uniformly. Evolution keeps the best 16 candidates, breaks survival ties randomly and selects parents in tournaments of three. Each new batch has 16 children. Mutation transfers up to 10 percentage points between two sources. Genetic search first mixes two parents with a random convex weight. Both evolutionary variants draw fresh random candidates 10% of the time. Duplicate proposals are rejected.</p>
+<p>The coarse search uses a precomputed score table. The finer search trains BPE directly. Budgets count distinct candidate evaluations, not runtime. Trials vary the search seed on a single fixed vocabulary.</p></section>
+<script src="search_simplex.js"></script>
+<script>
+fetch('overlap_search.json').then(r=>r.json()).then(rows=>{
+function show(n){
+ switchGrid(n);
+ document.getElementById('coarse').setAttribute('aria-pressed',n===100);
+ document.getElementById('fine').setAttribute('aria-pressed',n!==100);
+ document.getElementById('results').innerHTML=rows.filter(r=>r[0]===n).map(r=>'<tr>'+[r[1],...r.slice(3,7).map(x=>(100*x/r[2]).toFixed(1)+'%'),r[7],r[8].toFixed(3)+' pp'].map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('');
+}
+document.getElementById('coarse').onclick=()=>show(100);document.getElementById('fine').onclick=()=>show(1000000);show(100);
+});
+</script></html>

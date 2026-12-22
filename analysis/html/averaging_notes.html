@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Why does averaging work? | Discussion notes</title>
+<style>
+body{margin:3em auto;padding:0 5%;max-width:920px;color:#173047;background:#fcfdfd;font:17px/1.63 system-ui}
+h1,h2,h3{line-height:1.22}h1{font-size:clamp(2rem,5vw,3.3rem);letter-spacing:-.04em}h2{margin-top:2em}
+a{color:#006566}small,figcaption{color:#475f73;font-size:.9rem}img{width:100%}figure{margin:1.6em 0}
+aside{padding:1rem 1.4rem;background:#e7f4f4;border-left:4px solid #187776}
+table{width:100%;border-collapse:collapse;font-size:.94em}td,th{padding:.45em;text-align:left;border-bottom:1px solid #cfdee4}
+th{background:#e9f0f3}.eq{font:1.14em Georgia,serif;background:#f0f4f7;padding:1em;overflow:auto}
+</style>
+<small>22 December 2026 &nbsp; / &nbsp; Synthetic BPE &nbsp; / &nbsp; Discussion notes</small>
+<h1>Why does averaging work?</h1>
+<p><a href="averaging_study.html">Read the research write-up</a> for the equal-move comparison and the experiment that removes every successful iterate from the final average.</p>
+<p>We began with a puzzle. Individual LP updates jump around, even after they find a mixture that recovers the target vocabulary. Averaging a whole trajectory often recovers it reliably. Could we get the same benefit by averaging away the randomness <em>before</em> each move?</p>
+<aside><b>What changed our thinking.</b> At the same 2,000-proposal budget, the V2 trajectory average finished with the right vocabulary on all ten starts. Averaging 80 independent proposals per V3 update never recovered it on any start. We can now rule out the simple prediction that suppressing one-step fluctuations will reproduce the effect of trajectory averaging on this benchmark. We still owe an explanation for why the trajectory average lands where it does.</aside>
+<p><a href="#winning">What wins a merge?</a> · <a href="#expectation">What should we average?</a> · <a href="#field">What did the field show?</a> · <a href="#v3">What changed with V3?</a> · <a href="#next">Open questions</a></p>
+
+<h2>Where the conversation started</h2>
+<p>We had three questions for the research plan. Why does sampling rescue the LP algorithms? Why do they keep oscillating once they enter the solution region? Can we use LP information while keeping V0.5’s direct focus on vocabulary overlap? The question behind the first two was whether we actually understood the benefit of averaging.</p>
+<p>The goal is to find <em>any</em> mixture whose full-panel BPE recovers all 24 target spellings, quickly and reliably. The white contour approximates this set. The original 50/30/20 mixture is one solution. Different merge orders can produce the same vocabulary. All shares below are Garden / Sailing / Weather.</p>
+<p>A candidate can match under full-panel evaluation and still miss spellings on a fresh sample of 900 notes. Even at 50/30/20, ten sampled fits in the <a href="dec19_update.html#sec-noise">December report</a> missed 0.70 spellings on average. This is why we distinguish the sampled training signal from deterministic evaluation.</p>
+
+<h2 id="winning">What does it mean for a merge to win?</h2>
+<p>At one rank, BPE counts adjacent symbol pairs in the corpus <em>after</em> all previous merges. The pair with the largest count wins the next merge, subject to the tie rule. For example, if <code>s + a</code> wins, BPE creates <code>sa</code>. That changes the pairs available at later ranks. Beating one rival only guarantees the merge if no other candidate outranks it.</p>
+<p>Our illustrative counts of 101 and 100 caused some confusion. From the two expected counts alone we cannot infer a 55/45 split. Suppose the count difference is always +1. The first candidate always beats the second. Suppose instead the difference is +10 on 55% of draws and −10 on 45%. It still averages +1. The distribution of the difference, including ties and dependence, determines the win probability. Those numbers were an illustration, never an empirical estimate for <code>sa</code> and <code>ail</code>.</p>
+<p><b>The real example.</b> On noiseless V1, seed 7304 reaches (31, 18, 21)/70. At rank 20 the count advantage of <code>ail</code> over <code>sa</code> is 450 times the Weather share minus 450 times the Sailing share. V1 asks the LP to favor <code>sa</code>, but the LP allows violations across the whole list. Total slack is 0.00687 at the trap and 0.00833 if we require Sailing ≥ Weather. The same incorrect list returns. It misses <code>sa</code> and <code>sail</code> and learns <code>ail</code> and <code>ow</code>.</p>
+
+<h2 id="expectation">What would it mean to denoise a step?</h2>
+<p>The intuition from stochastic gradient descent was useful. For a fixed parameter we average the gradient evaluated on random data. Evaluating the gradient once on the average input generally gives a different answer. Here the analogous random quantity is the LP proposal. We have no reason to assume it is a gradient of vocabulary mismatch.</p>
+<p>Let C be the initial corpus frequency vector and T the entire BPE, replay and LP procedure. At a fixed starting mixture α we have two maps.</p>
+<div class="eq">Full-panel proposal &nbsp; T(E[C | α])<br>Mean sampled proposal &nbsp; F(α) = E[T(C) | α]<br>Mean movement &nbsp; F(α) − α</div>
+<p>This notation assumes the same domain proportions in both corpora. Rounding to integer document counts can change those proportions. Even with aligned proportions, the greedy winner, subsequent merge list and LP solution all depend on the realization. Taking expected frequencies removes the variation in the input. Averaging proposed mixtures estimates where the sampled algorithm moves on average.</p>
+<p>There is a third quantity, the gradient of expected sampled mismatch. A downhill direction there tells us how the score changes with α. The direction of the LP step requires a separate measurement.</p>
+
+<h2 id="field">What did we see in the first field?</h2>
+<p>At 171 interior points spaced five percentage points apart, we held the starting mixture fixed and ran 128 independent 900-note draws, paired across methods and locations. We compared the mean proposal with the full-panel proposal. The <a href="lp_mean.html">one-step report</a> includes a point selector and uncertainty estimates.</p>
+<figure><a href="../plots/lp_field/zoom.webp"><img src="../plots/lp_field/zoom.webp" alt="Noiseless and mean sampled LP arrows near the solution region"></a><figcaption>Top row shows full-panel updates. Bottom row averages independent proposals at each starting point. A filled dot hides a step shorter than 0.8 pp. A thin ellipse estimates uncertainty in a mean tip. Neither symbol by itself establishes a fixed point.</figcaption></figure>
+<p><b>At the V1 trap.</b> The exact proposal stays at 44.29/25.71/30.00. Rounding to 399/231/270 notes while keeping exact within-domain frequencies sends V1 to 47.37/24.56/28.07. The mean over 1,024 sampled proposals is 45.64/25.67/28.69. It misses two spellings, although 2.1% of the individual proposals match. Rounding alone already moves the proposal. All points on either integer-percentage grid allocate exactly nine notes per percentage point.</p>
+<p><b>At 45/35/20.</b> A V1 step travels 1.92 pp on average, yet the average vector has length 0.18 pp. Opposing steps can cancel. A small drift can coexist with considerable movement on a single run.</p>
+<p><b>The important observation was direction.</b> We first counted short arrows. You pointed out that where one or two spellings were missing, sampled arrows often appeared to point toward the white region. We measured the change in shortest distance to its contour using uncapped proposals.</p>
+<table><thead><tr><th>Method</th><th>Noiseless closer</th><th>Mean closer</th><th>95% interval entirely positive</th></tr></thead>
+<tbody><tr><td>V0</td><td>10/16</td><td>14/16</td><td>11/16</td></tr><tr><td>V1</td><td>12/16</td><td>16/16</td><td>14/16</td></tr><tr><td>V2</td><td>11/16</td><td>16/16</td><td>12/16</td></tr></tbody></table>
+<p>The <a href="lp_mean.html#direction">pointwise bootstrap intervals</a> hold the contour fixed. V1 and V2 reduced the actual missing count on only 3 of 16 inputs each under either map. Moving closer, reaching the region and remaining there are different outcomes.</p>
+
+<h2 id="v3">The experiment that separated the two averages</h2>
+<p>V2 draws a single proposal and moves there. Its reported running average summarizes all visited mixtures. V3 instead freezes α, computes K independent V2 proposals, and moves to their mean with η = 1. The next batch starts there. V3 carries no time average.</p>
+<div class="eq">V2 readout &nbsp; (α₁ + ⋯ + αₜ) / t<br>V3 next state &nbsp; (T(C₁) + ⋯ + T(Cₖ)) / K &nbsp; at one common αₜ</div>
+<p>At fixed α, independent averaging divides the proposal covariance by K. Once we feed the average back into BPE, we also change which mixtures will be visited. Even over two steps, E[F(α₁)] can differ from F(E[α₁]). The expected trajectory can therefore differ from the trajectory of the mean map.</p>
+<figure><a href="v3.html#summary"><img loading="lazy" src="../plots/v3/endpoints.webp" alt="V2 running averages inside the contour and V3 endpoints clustered outside"></a><figcaption>Every schedule spends 2,000 LP proposals per start. The <a href="v3.html">V3 report</a> has the ten paired trajectories, early and late recovery strips and full schedule definitions.</figcaption></figure>
+<p>All ten raw V2 runs hit the region, two ended inside, and their running averages matched throughout the last 500 proposals. Fixed batches of 4, 16 and 80 ever matched on seven, three and zero starts respectively. Seven fixed-80 endpoints clustered near 48.7/24.8/26.5, which misses two spellings.</p>
+<p>Fixed 16, increasing 1 → 64 and decreasing 64 → 1 each made 125 moves. Increasing batches found seven matches by proposal 56 but retained none at the end. Decreasing batches produced seven first hits after proposal 1,500 and one final match. Counts of seeds that ever hit conceal when the hits occurred.</p>
+<aside><b>What remains uncertain.</b> The coarse field describes a few isolated starting points. The V3 cluster lies between them. Finite batches leave noise, and fixed 80 permits only 25 moves. Clustering alone does not prove that the expected update has an attractive fixed point or that noise is essential.</aside>
+<h2 id="next">What would distinguish the explanations?</h2>
+<ol>
+<li><b>Did the coarse grid miss a change of direction?</b> Compare the two fields across the <a href="lp_dense.html">full 1 pp simplex</a>. Around each cluster, check whether neighboring arrows point inward from several sides. Check the estimated drift against uncertainty and remember the 900-note allocation is discrete.</li>
+<li><b>Does noise help the process escape?</b> Restart from identical clustered mixtures. Compare exit and return times for single steps and batches. Also compare equal numbers of moves to isolate the effect of giving large batches fewer moves.</li>
+<li><b>Why does the time average land inside?</b> Separate late V2 trajectories into regions. Measure time spent in each, residence lengths and the mean within each region. Recombine the regional means with their observed weights. Check whether the combined mixture matches even when the regional means miss. Repeat across seeds and independent late windows.</li>
+<li><b>How general is this?</b> Change target mixtures and regenerate panels. The results here concern one synthetic vocabulary. The question of how to combine LP information with direct vocabulary search remains open.</li>
+</ol>
+<p><small>Discussion summary, not a transcript. Recorded through the request for the full-resolution field. The linked reports contain the underlying measurements.</small></p></html>

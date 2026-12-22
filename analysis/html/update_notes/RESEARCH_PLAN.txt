@@ -1,0 +1,182 @@
+# How quickly and reliably can we recover the target vocabulary?
+
+Yeah, the main questions we are asking are the following ---
+
+1. Averaging the entire trajectory seems to be good somehow, i.e. smoothing out the stochasticity helps, but it seems wasteful.&#x20;
+2. The LP algorithm fails in the no-noise setting, landing up on weird fixed points, so our underlying algorithm can probably be improved.&#x20;
+
+This led to quite some experiments around fixed points (e.g. is the true alpha a fixed point for our algos in the stochastic or non-stochastic case), zeroth order gradients etc. to understand what the noise is buying us as well as where the updates point. Further analysis here can look at re-running some of this in other settings (e.g. other alphas, more seeds etc).
+
+From an algorithmic perspective are there better ways of averaging and selection (e.g. we could average only low mismatch alphas), better ways of bootstrapping (e.g. for each candidate alpha we can fit multiple BPEs, average the LP solutions, or create stricter LPs which are more stable based on repeated samples etc.)
+
+First off, we need to understand that the noise floor might not be 0 for any algorithm. Note that all alphas which produce vocabs with zero mismatch are interchangeable (this is exactly the region in the white contour in our plots). What we care about is if we can actually hit that region with any of our algorithms and hit it quick and reliably
+
+Let's draft plans. We want to understand fully why our algos work and/or fail, so that we can improve them.
+
+Working draft for discussion · [December 19 report](outputs/analysis/html/dec19_update.html)
+
+**Any mixture inside the white contour counts as a solution.** In our synthetic experiment, that means training BPE with exact document frequencies at that mixture gives us all 24 target spellings. The merge order can differ. If two mixtures give us the same vocabulary, the vocabulary alone can't tell us which one generated it. Even a perfect solution may have nonzero error relative to the original 50/30/20 mixture.
+
+That changes how we judge an update. Moving away from 50/30/20 can be harmless if we stay inside the region. Getting closer can still leave us just outside it.
+
+## What do we already know?
+
+- **Averaging smooths the trajectory.** In the [simplex plots](outputs/analysis/html/dec19_update.html#sec-q1), the running average appears to keep approaching the original mixture while individual updates jump around. Across ten sampled V1 runs, the average after 2,000 steps has 1.39 percentage points (pp) of mixture error, compared with 3.97 pp for the last step. The plots leave open which estimate reaches the white region first across seeds.
+- **The noiseless LP can get stuck outside.** All 30 exact runs from random starts settled on fixed merge lists by step 14, each missing at least one spelling. In [V1, seed 7304](outputs/analysis/html/dec19_update.html#sec-noise), the LP repeatedly accepts a small penalty for letting `ail` beat `sa`. The same wrong vocabulary comes back.
+- **A sampled vocabulary can mislead us.** The report's “Enlarged mean mismatch & variance around the 0-mismatch contour” shows variation even inside the white region. At 50/30/20, ten draws of 900 documents missed 0.70 spellings on average. A single sampled miss doesn't rule out a solution, and a lucky sampled match doesn't certify one.
+
+## What does sampling do at a point where the LP gets stuck?
+
+This is the experiment I'd prioritize. At the grid point near the V1 trap (44/26/30), the report already shows that expected vocabulary mismatch decreases toward the white region. The [noiseless vector field](outputs/analysis/html/dec19_update.html#exact-field) shows what the LP does without sampling. **Does the sampled LP actually go downhill from the trap?** The slope of the mismatch surface alone can't tell us where the LP will send us.
+
+### First, restart from the same trap for every draw
+
+Use the actual trapped mixture (31, 18, 21)/70 from seed 7304. Draw 900 documents, fit BPE, solve the LP once and mark the proposed mixture on the simplex. Reset to the trap and repeat independently. Overlay the white contour, the noiseless proposal and the mean sampled proposal.
+
+Count how often the next exact BPE flips the `sa` versus `ail` comparison, changes the vocabulary, and recovers all 24 spellings. These are three different events. Also check the mean proposal itself. An average can land inside even when few individual proposals do.
+
+### Then let each chain run
+
+Start independent chains at that same trap. This time feed each proposal into the next step. Show a few paths on the simplex, including runs that get stuck again. Compare ordinary sampled updates with averaging four independent LP proposals before moving. Include the noiseless run as a control.
+
+The report already follows 200 sampled runs from the true mixture for ten steps and examines late behavior from random starts. Starting at a known failure lets us ask **how long escape takes and whether it leads to recovery**. Reuse the truth-start runs to study what happens after starting inside. Extend the chains if many runs are still unresolved at the first checkpoint.
+
+| What we might see | What we'd try next |
+| --- | --- |
+| Most proposals move toward the region and averaging four gets us there sooner at equal cost. | Try averaging proposals throughout the run. |
+| Rare jumps get us out, but averaging suppresses them. | Keep individual noisy updates until we find a solution. |
+| We often change merge lists but keep returning to the same wrong vocabulary. | Inspect which LP penalties bring us back. |
+
+## Why do the LP algorithms keep leaving the solution region?
+
+Getting in and staying in seem to be different problems. In the [sampled synthetic runs](outputs/analysis/html/dec19_update.html#all-visits), V1 and V2 spent only 25.4% and 22.1% of the final 500 updates inside the white contour. Yet their running averages matched the target vocabulary at **every one of those updates, across all ten seeds**. What makes the average so much more reliable than a typical step?
+
+### Start with one exit and follow it back in
+
+Let's pick a V1 run and walk through its first exit. Which spelling disappeared from the sampled vocabulary? Which comparison did the LP reverse, if any? Where did the next estimate land? Follow the run until it returns. Plot the same steps on the simplex so we can see whether it crosses back through the same boundary or visits a different part of the region.
+
+Then use the saved runs to see how typical that example is. For each seed, measure how long a visit lasts, how long it takes to return, and which spellings we lose most often. Include runs that haven't returned by the end. Use full-panel BPE to decide whether we crossed the boundary. A sampled vocabulary can change even when α stays put.
+
+### Does the LP push us out, or do individual draws scatter us outside?
+
+Repeat the one-step experiment from the previous section at the original mixture, well inside the white region, and on either side of a boundary where we often exit. Hold α fixed, resample the documents and plot the proposals, their mean and the noiseless update. Check the vocabulary at the mean separately from the fraction of proposals that match.
+
+| What we see | What we'd investigate next |
+| --- | --- |
+| The mean stays inside, but many proposals leave. | Average four proposals before moving. Do visits last longer, and can we still get back in from outside? |
+| The mean itself lands outside. | Replay the same draws with constraint reversals switched off. Check whether the same comparisons repeatedly pull us out. |
+| Even a perfect sampled match sends us outside. | Check whether an equally good LP solution closer to the input would have kept us inside. |
+
+### Why does averaging work when smaller steps don't?
+
+A running average changes what we report. A smaller step changes where we draw the **next** sample. In the [annealing runs](outputs/analysis/html/annealed_recovery.html), all 60 final estimates across the two exponential schedules missed one or two spellings. We still need to explain why.
+
+First split the saved trajectories into blocks of 100 updates. Plot each block's mean and mark which side of the white region the individual estimates visited. Do excursions on opposite sides cancel within most blocks, or does the average depend on a few long trips? Compare V1 and V2 with V0, where averaging was less reliable.
+
+Then restart from the same points inside and outside the region with η = 1 and η = 0.1, using the same document draws across runs. Compare the places each run visits, how often it returns, and where its late average lands. If smaller steps prevent exits but also prevent returns, that would help explain why annealing can leave us just outside.
+
+## How will we measure recovery?
+
+Use the saved trajectories first. At each step check the **current mixture** and the **running average** separately by training exact BPE on the full synthetic panel. The plotted contour is a grid approximation, so we'll verify candidates directly, especially near the boundary.
+
+**The main plot** should show the fraction of runs that have found at least one solution by each budget. For example, out of ten starts, how many have hit the white region by 32, 128 or 512 fits? Keep unsuccessful runs in the denominator. Report the median time to first hit only if at least half the runs succeed.
+
+**A second curve** should show the fraction inside at that particular budget. If most runs hit early but few finish inside, saving the first verified solution could matter more than improving the update. If the running average enters later but stays inside, it may be a better choice when we can't verify every step.
+
+Count all sampled fits, including the four draws in a single averaged update. Show exact checks separately when used only for analysis. Charge them to any stopping rule that uses them. Keep mixture error as a diagnostic for understanding trajectories.
+
+## What should we decide together?
+
+- **When can we afford to verify a candidate?** Checking every step gives the earliest possible stopping time along a path. How much would we lose by checking periodically or only after a good sampled match?
+- **What does reliable mean for our use case?** Let's compare the budgets needed for 50% and 90% of starts to succeed, with uncertainty across seeds, before choosing a target.
+- **Which failure should we tackle first?** If runs rarely enter, focus on the LP and sampling. If runs enter often but we fail to return a solution, focus on verification and selection.
+
+## Follow-ups, depending on what we learn
+
+### Can mismatch help us select better guesses?
+
+The vocabulary at step *t* was trained at the **input** mixture. The LP then produces the **output** mixture. We'll score them separately. For each filtering rule, compare with keeping the same number of guesses at random. Plot the signed errors for each source to see whether filtering consistently favors one side of the truth.
+
+Test whether agreement between consecutive blocks of averages is a useful signal to run an exact check. Check how often that rule would confidently stop at a wrong noiseless solution. We already know that small jumps can be misleading. At η = 0.001, V1 moved only 0.0024 pp per step near the end and still missed the true mixture by 12.28 pp.
+
+### Which part of the LP should change?
+
+There are two different problems to diagnose.
+
+- **Several solutions satisfy every constraint.** At truth, break ties by picking the optimal solution closest to the current guess. Check whether this also freezes us at other compatible mixtures.
+- **The LP accepts a wrong ordering.** At the 7304 trap, increase the penalty specifically for violating reversed comparisons. A penalty shared by an entire rank could affect unrelated comparisons. Check whether `sa` wins, whether the vocabulary improves, and whether we cycle back.
+
+To isolate the cause, replay each sampled merge list four ways, turning reordering and constraint reversal on and off independently. Compare the first proposals on identical inputs before following separate trajectories.
+
+### Can the LP guide a vocabulary search at every step?
+
+[V1.5](outputs/analysis/html/hybrid.html) already combines the methods in sequence. On our noiseless synthetic target, ten V1 fits followed by V0.5 got all ten seeds inside at least once by fit 24. On [RedPajama](outputs/analysis/html/hybrid_real.html), the clearest gain over V0.5 came early. Once we switch, though, we throw away the LP's information about which merges are competing. Could it help us choose **where to probe next**?
+
+Let's try one simple update.
+
+1. Fit BPE at the current α and solve V1. Use the direction from α to the LP proposal.
+2. Probe the same distance in that direction and in the opposite direction. Use a fresh set of document draws shared by both probes.
+3. Move toward the probe with fewer missing target spellings, even if that means going against the LP. If the LP proposes no movement or the probes tie, try a random V0.5 direction. Count the extra fits.
+
+**First test the direction.** At the known trap, near common exits and far from the white region, compare the LP direction with a random direction at the same radius. How often does either probe improve on the current vocabulary? How often does the opposite direction win? Start noiselessly, then repeat with sampling and check the resulting mixtures independently.
+
+**Then test the cost.** One guided step takes at least three BPE fits. Compare it with pure V1, pure V0.5 and the ten-fit V1.5 switch at equal fit budgets. Track first entry, time inside and final recovery, with and without averaging. If the LP only helps far from the solution, that would favor the simpler early switch. If it helps near the boundary too, we have a reason to keep solving it.
+
+### Where should we spend four BPE fits?
+
+| Option | What we do | What we learn |
+| --- | --- | --- |
+| Four ordinary steps | Move after each fit. | How much do we gain by adapting after every draw? |
+| Average four proposals | Fit four times at the same mixture, then move once. | Does smoothing the update help or prevent escape? |
+| Four independent runs | Split the budget across starts and combine their averages. | How much do consecutive guesses repeat the same information? |
+| Pool the documents | Train one BPE on four times as many documents. | Does reducing noise before BPE bring back the noiseless traps? |
+| Solve one joint LP | Fit four lists and solve for one mixture, allowing separate penalties for each list. | Do constraints from several draws give a better estimate? |
+
+For stricter constraints, first check whether the same comparison means the same thing across draws. Earlier merges can change the counts. Try a penalty for violating repeatable comparisons and validate on fresh draws before making any constraint mandatory.
+
+## Experiment notes
+
+These are proposed settings so we can reproduce the comparisons and revise them as we learn.
+
+<details>
+<summary>Saved runs, selection rules and stopping</summary>
+
+- Compare V0, V1 and V2 at 32, 64, 128, 256, 512, 1,024 and 2,000 updates. Extend mixture-only comparisons to the 10,000-step η = 1 control. Count shared steps only once.
+- Drop the first 10%, 25% or 50%, or weight later steps linearly. For each source, measure bias, variation across runs, correlation between steps and effective sample size in late blocks.
+- Keep guesses missing at most 0, 1 or 2 spellings, or weight by exp(−λD), where D is the missing count and λ is 0.25, 0.5 or 1. Report retention and weight concentration. If nothing qualifies, use the full average and count how often that happens.
+- Compare single guesses chosen by last step, lowest mismatch or proximity to the mean. Rescore shortlists from the best two rules on fresh draws and include that cost. Keep true weights, true merge order and actual mixture error out of selection and stopping rules.
+
+</details>
+
+<details>
+<summary>How we'll distinguish average direction from random variation</summary>
+
+- Start with V1 and V2, then add V0 as a control. Beyond truth and the trap, probe the known-order LP solution, the center of the exact-match region and both sides of the `sa`/`ail` boundary. Reuse the [existing analysis code](outputs/analysis/scripts/dec19_analysis.py) and saved truth-start results where possible.
+- Start with 128 independent draws per point, increasing to 1,024 if unclear. Pair document indices across methods and nearby points. Use independent batches to estimate uncertainty.
+- Plot the mean update with an uncertainty ellipse and measure how far it points toward truth. Record mismatch, rank changes, frequency margins, reversed comparisons, violations, LP slack and changes to the next list. Try reversal penalties of 1, 2 and 5 on development targets.
+- Estimate which direction reduces expected mismatch by perturbing the mixture at several distances. With 900 documents, small changes can leave integer allocations unchanged. Compare these directions with the mean LP update and the exact update.
+
+For a fixed input, let **T** be one random LP proposal. With K independent draws, the expected squared distance of their average from truth equals
+
+    squared distance of the mean proposal from truth
+    + sum of the coordinate variances of T / K.
+
+Only the second term shrinks with K. Check this prediction on fresh draws using squared distance. Keep reporting mean absolute error separately.
+
+Over a long run, updates can cancel on average even if the LP would move away from the average mixture. Check stability across starts and late blocks before treating a run as settled.
+
+</details>
+
+<details>
+<summary>Fair budgets and tests on new targets</summary>
+
+- Pilot K = 1 versus 4 at truth and the trap. Then try K = 1, 2, 4 and 8 with 900 documents per draw and η = 1. Screen at 512 ordinary fits and confirm promising methods at 2,000. Match document budgets for pooling. Report documents, fits, LP solves, constraints, infeasibility, CPU time, escape rates, first hits and exact recovery at each budget for both raw and averaged estimates.
+- Keep the source documents fixed first. Train a new target tokenizer for each balanced, skewed or permuted mixture. Group targets with identical vocabularies. Freeze method choices before testing on held-out mixtures and fresh starts. Then regenerate corpora independently.
+- Start with ten paired starts per target. Add seeds if differences remain unclear. Estimate uncertainty by resampling targets, then paired seeds within targets. Consecutive steps are correlated.
+- For finalists, vary sample size and merge count separately. Then test copied and independent RedPajama panels. Compare against vocabulary overlap search and LP1 with known merge order. The latter gets extra information. Neither baseline establishes a universal error floor.
+
+</details>
+
+## Next discussion
+
+Let's look at the one-step proposals from the trap alongside the first-hit and current-hit curves. The decision is whether to spend our next fits on more independent draws at each step, more steps, or better checks for solutions we've already found. Link the browser plots from the [analysis README](outputs/analysis/README.md).

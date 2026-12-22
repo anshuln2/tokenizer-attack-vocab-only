@@ -1,0 +1,137 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Removing sampling noise · synthetic BPE</title>
+<style>
+body{margin:1.6em auto;max-width:1160px;padding:0 2%;background:#f0f5f8;color:#16354b;font:16px/1.5 system-ui}
+h1,h2,p{margin:.5em 0;line-height:1.35}p{max-width:95ch}
+small{color:#425c71}a{color:#076962}header a{float:right}
+section{background:white;border-radius:12px;margin:16px 0;padding:16px;overflow:auto}
+button,select{font:inherit;margin:2px;padding:5px 12px;border:1px solid #ccdce3;background:white;color:#086b61;border-radius:7px;cursor:pointer}
+button[aria-pressed=true]{color:white;background:#086b61}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;text-align:right;font-size:15px}
+td,th{padding:6px;border-bottom:1px solid #d5e1e7}th{color:#3e596b}td:first-child,th:first-child{text-align:left;white-space:nowrap}
+tr.group{border-top:2px solid #adbdc6}tr.exact{background:#e7f6f3}img{width:100%}b{color:#007268}
+#explore{overflow:visible}.tri{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;font-weight:700}.tri svg{width:100%}
+#tick{width:100%;accent-color:#007268}#number{font:inherit;width:75px}
+#controls{position:sticky;top:0;background:white;padding:8px 0;border-bottom:1px solid #ddd;z-index:2}
+.scroll{overflow:auto}#heat td,#heat th{text-align:center;font-size:13px;padding:4px}#heat th:not(:first-child){writing-mode:vertical-rl;transform:rotate(180deg);height:45px}
+code{display:inline-block;border-radius:4px;padding:2px 5px;margin:2px;background:#edf2f7;font-size:14px}
+.lost code{background:#ffede4;color:#923516}.extra code{background:#d9f4ee;color:#075749}
+#diff td,#diff th{text-align:left}
+</style>
+<header><a href="merges.html">Original merge viewer ↗</a><small>SYNTHETIC BPE · 24 MERGES · η = 1 · 2,000 UPDATES</small>
+<h1>What changes when we remove sampling noise?</h1>
+<p>All methods start from the same ten mixtures. Each update uses the latest estimate to train a new BPE tokenizer. Only the way we obtain word counts changes.</p>
+</header>
+<section>
+<h2>All 30 exact runs reached a fixed list by step 14</h2>
+<p>Removing random draws nearly eliminated merge changes, but each method recovered the mixture less accurately. V1 performed best with exact weights. Its last estimate missed by 6.35 percentage points on average, compared with 3.97 on sampled data and 1.39 after averaging the sampled estimates.</p>
+<p>Keeping the rounding rule gave 29 fixed lists and one two-step cycle (V1, seed 7303). This suggests that sampling helps these runs move away from inaccurate fixed points. An early stop based solely on stable merges would miss this failure.</p>
+</section>
+<section>
+<h2 id="lp1">Can the true mixture be recovered exactly?</h2>
+<p><a href="overlap_search.html">Compare genetic and random search on this landscape →</a></p>
+<p>Even the true order leaves multiple possible mixtures. LP1 compares the true winning pair against all available rivals at each rank. It returns (49.46%, 30.11%, 20.43%) with zero slack. Its inequalities allow ties, so we also retrained BPE to check the actual tie-breaking rule.</p>
+<img src="../plots/alpha_spread.webp" alt="Target vocabulary overlap across 5,151 mixtures and two zooms showing deviations from the true shares">
+<p>Each hexagon shows how many of the 24 learned target spellings were recovered at that mixture, ignoring merge order and excluding the 22 shared base symbols. Overlap ranges from 10 to 24. Only 41 mixtures match all 24, while 178 match exactly 23.</p>
+<details><summary>Expand the vocabulary overlap simplex</summary>
+<img src="../plots/vocab_overlap.webp" alt="Learned vocabulary overlap on a one-percentage-point simplex grid, from purple at 10 to yellow at 24">
+</details>
+<p><a href="vocab_overlap.csv" download>Download the 5,151 mixtures and overlap counts (CSV)</a></p>
+<p>The orange star is the truth. The purple box in the center expands into the right panel. Among the tested matches, the largest shift from truth moved 8 percentage points of Garden into Sailing (+3) and Weather (+5). With the full order known, the largest shift on the finer grid was 0.5 points.</p>
+<p><a href="identifiable_alpha.csv" download>Download all tested matching α values (CSV)</a></p>
+<details><summary>Show absolute shares on both grids</summary>
+<img src="../plots/identifiability.webp" alt="41 matching mixtures on the vocabulary grid and seven on the finer known-order grid">
+<p>Sailing is 100% minus Garden and Weather. The panels use different scales. Dots are verified examples under full-panel weighting. They do not describe the entire continuous solution set.</p>
+</details>
+<p><b>Vocabulary alone.</b> Of 5,151 mixtures on a one-percentage-point grid, 41 produced all 24 learned spellings. Those mixtures generated 28 distinct merge orders. Even (42%, 33%, 25%) matches the vocabulary.</p>
+<p><b>Known order.</b> Within the LP1 bounds, seven mixtures on a 0.1 percentage point grid reproduced the entire target order. For instance, (49.5%, 30%, 20.5%) and (50%, 30%, 20%) are indistinguishable. These weights apply to the same fixed source distributions.</p>
+</section>
+<section>
+<h2 id="fixed">Why can a wrong list repeat?</h2>
+<p><b>Exact weights · V1 · seed 7304.</b> At update 8 the fit returns (31, 18, 21)/70. Starting at update 9, this mixture produces the same 24 rules on every step. It misses <code>sa</code> and <code>sail</code> and adds <code>ail</code> and <code>ow</code>.</p>
+<p>At native rank 20 the following scores are weighted counts on the scale of a 3,000-note panel. Sailing and Weather shares are S and W. The difference in favor of <code>ail</code> is 450(W − S).</p>
+<table><thead><tr><th>Competing rule</th><th>Score</th><th>True mixture</th><th>Fixed mixture</th></tr></thead><tbody>
+<tr><td>s + a → sa</td><td>3,600 S</td><td><b>1,080</b></td><td>925.71</td></tr>
+<tr><td>a + il → ail</td><td>3,150 S + 450 W</td><td>1,035</td><td><b>945</b></td></tr>
+</tbody></table>
+<p>V1 moves <code>ail</code> to replay rank 23. It asks the LP to favor <code>sa</code> over <code>ail</code> but still applies the scheduled merge. This consumes the a in s · a · il. At rank 24 the remaining route to <code>sail</code> is s + ail. V1 prefers that pair over o + w in the constraints, but does not substitute it into the list.</p>
+<p>The LP minimizes total slack for the full replay. Keeping this replay fixed, its optimum is 0.00687. Requiring S ≥ W raises the minimum to 0.00833. Fixing α to the true mixture costs 0.01977. These are LP objective values, not mixture errors. The LP therefore returns the same mixture even though it violates the preference for <code>sa</code>.</p>
+</section>
+<section>
+<h2>Three ways to construct the training mixture</h2>
+<p><b>Sampled</b> uses the original 900 random notes after rounding source counts. <b>Rounded weights</b> uses the same rounding rule and replaces each random draw with its source average. <b>Exact weights</b> uses the current α directly on all three equally sized source panels.</p>
+<p>The target is 50% Garden, 30% Sailing and 20% Weather. Weighting the panels at these shares reproduces all 24 true merges in order. The algorithms only see the target spellings.</p>
+</section>
+<section id="explore">
+<h2>Where does α settle, and which spellings are missing?</h2>
+<p>At update 2,000, <b>none of the 30 exact runs recovered the complete target vocabulary.</b> With exact weights, V1 missed both <code>sa</code> and <code>sail</code> in seven starts. All seven learned <code>ail</code>.</p>
+<div id="controls">
+<label>Training <select id="mode"><option value="2">Exact weights</option><option value="1">Rounded weights</option><option value="0">Sampled</option></select></label>
+<label>Seed <select id="viewseed"><option value="-1">All starts</option></select></label>
+<label>Update <input type="number" min="1" max="2000" id="number" value="2000"></label>
+<span id="jumps"></span>
+<input type="range" min="1" max="2000" value="2000" id="tick" aria-label="Trajectory update">
+</div>
+<p id="viewnote">Loading trajectories…</p>
+<small>○ Start &nbsp; ● Estimate at selected update &nbsp; <span style="color:#d53733">★</span> True mixture (50%, 30%, 20%). Each corner represents 100% of a source.</small>
+<h3>Current estimates</h3><div class="tri"><span>V0</span><span>V1</span><span>V2</span></div><div class="tri" id="raw"></div>
+<h3>Running averages</h3><div class="tri"><span>V0</span><span>V1</span><span>V2</span></div><div class="tri" id="avg"></div>
+<h3>Learned vocabulary at the selected update</h3>
+<p>Target spellings in true merge order, excluding the 22 shared base symbols</p>
+<div id="gold"></div>
+<p><small>Each vocabulary was trained from the preceding mixture. The percentages show the resulting estimate in Garden / Sailing / Weather order. Missing and extra spellings compare sets, regardless of merge rank or split. The running average does not train a separate tokenizer.</small></p>
+<div class="scroll"><table id="differences"><thead><tr><th>Run</th><th>α (%)</th><th>Shared</th><th>Missing from learned vocabulary</th><th>Extra learned spellings</th></tr></thead><tbody id="diff"></tbody></table></div>
+<h3>Which target spellings are hardest to recover?</h3>
+<p>Each cell counts how many of the ten seeds missed that spelling at the selected update. Darker orange means more misses. A dot means zero. Full counts seeds with all 24 target spellings.</p>
+<div class="scroll"><table id="heat"></table></div>
+</section>
+<section>
+<h2>Accuracy and merge stability</h2>
+<label>Starting mixture <select id="seed"><option value="-1">Mean of 10 seeds</option></select></label>
+<p id="start"></p>
+<table><thead><tr><th>Training</th><th>Method</th><th>Last MAE<br>pp</th><th>Average MAE<br>pp</th><th>α jump<br>pp</th><th>Native ranks<br>changed</th><th>Replay ranks<br>changed</th><th>New<br>pairs</th><th>New<br>spellings</th><th>Missing at<br>step 2,000</th></tr></thead><tbody id="results"></tbody></table>
+<p><small>MAE is the mean absolute error across sources in percentage points (pp), computed for each seed before aggregating. Last uses α at step 2,000. Average uses the mean of the 2,000 post-update estimates. Missing counts learned target spellings absent from the final native list.</small></p>
+<p><small>Changes are means over 1,999 transitions. Each changed rank counts one mismatched position out of 24. New pairs and spellings ignore rank and count each replacement once. The α jump averages absolute changes across the three shares.</small></p>
+</section>
+<section>
+<h2>Trajectories across all ten seeds</h2>
+<nav><button id="accuracy">Estimation error</button><button id="changes">Merge changes</button><button id="early">First 50 steps</button></nav>
+<p id="note"></p>
+<img id="plot" alt="Synthetic comparison for V0, V1 and V2">
+</section>
+<section>
+<h2>Where do deterministic runs settle?</h2>
+<p>Once a native merge list repeats, the same method produces the same LP estimate and subsequent list. Period 1 means a fixed list. Longer periods mean cycles. A stable list can still give a biased estimate.</p>
+<table><thead><tr><th>Training</th><th>Method</th><th>Fixed lists</th><th>Longer cycles</th><th>Periods observed</th><th>First update in cycle</th></tr></thead><tbody id="cycles"></tbody></table>
+</section>
+<script>
+const el=id=>document.getElementById(id);
+function plot(name){
+  for(const key of ['accuracy','changes','early'])el(key).setAttribute('aria-pressed',key===name);
+  el('plot').src='../plots/noise_'+name+'.webp';
+  el('note').textContent=name==='early'?'Mean movement between consecutive steps, before any time averaging.':name==='accuracy'?'Current and cumulative estimate errors at each step. The horizontal axis is logarithmic.':'Changes from one update to the next, shown in blocks of 10 updates. The first block starts at update 2.';
+}
+el('early').onclick=()=>plot('early');el('accuracy').onclick=()=>plot('accuracy');el('changes').onclick=()=>plot('changes');plot('accuracy');
+fetch('no_sampling.json').then(r=>r.json()).then(({stats,cycles,seeds,modes,starts})=>{
+const pick=el('seed');
+seeds.forEach((s,i)=>pick.add(new Option(s,i)));
+function update(){
+ const k=+pick.value;
+ el('start').textContent=k<0?'':starts[k].map((v,i)=>['Garden','Sailing','Weather'][i]+' '+(v*100).toFixed(2)+'%').join(' · ');
+ let rows='',ends='';
+ modes.forEach((name,b)=>stats[b].forEach((data,m)=>{
+ const vals=k>=0?data[k]:data[0].map((_,j)=>data.reduce((s,x)=>s+x[j],0)/data.length);
+ const first='<tr class="'+(m===0?'group ':'')+(b===2?'exact':'')+'"><td>'+name+'</td><td>V'+m+'</td>';
+ rows+=first+vals.map((v,j)=>'<td>'+v.toFixed(j===2?4:2)+'</td>').join('')+'</tr>';
+ if(!b)return;
+ const subset=cycles.filter(r=>r[0]===b&&r[1]===m&&(k<0||r[2]===seeds[k]));
+ const fixed=subset.filter(r=>r[4]===1).length, times=subset.map(r=>r[3]);
+ const periods=[...new Set(subset.map(r=>r[4]))].sort((a,b)=>a-b);
+ ends+=first+[fixed,subset.length-fixed,periods.join(', ')||'—',times.length?[...new Set([Math.min(...times),Math.max(...times)])].join('–'):'—'].map(v=>'<td>'+v+'</td>').join('')+'</tr>';
+ }));
+ el('results').innerHTML=rows;el('cycles').innerHTML=ends;
+}
+pick.onchange=update;update();
+}).catch(e=>el('start').textContent=e.message);
+</script><script src="noise_vocab.js"></script></html>

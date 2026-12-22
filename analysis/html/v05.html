@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>V0.5 · Vocabulary recovery</title>
+<style>
+body{margin:0 auto;max-width:1340px;padding:28px 4%;font:16px/1.55 system-ui;color:#182f42;background:#f7fafc}
+h1,h2{line-height:1.22;letter-spacing:-.025em}h1{font-size:2.25rem;margin:.4em 0}
+p{max-width:100ch}small{color:#08776d;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
+section{background:white;border:1px solid #d9e2e9;border-radius:14px;padding:1.2rem;margin:1em 0}
+nav{display:flex;align-items:center;flex-wrap:wrap;gap:.55em}select,button{padding:.52em .85em;font:inherit;
+border:1px solid #b2c5ce;border-radius:7px;background:white;color:inherit;max-width:100%}
+button{cursor:pointer}button:hover{background:#e1f4ed}img{width:100%;display:block;margin-top:1.5em}
+table{border-collapse:collapse;width:100%;text-align:right;font-variant-numeric:tabular-nums}
+th,td{padding:.72em;border-bottom:1px solid #dde5e9}th{font-size:.88em}
+th:first-child,td:first-child{text-align:left;font-weight:bold}tbody tr:first-child{background:#ebf9f4}
+#scroll{overflow-x:auto}#truth{color:#456174}section h2{margin-top:.2rem}
+</style>
+<small>Benchmark comparison · vocabulary recovery</small>
+<h1>How does V0.5 move through the simplex?</h1>
+<!-- ZO:detail --><nav><a href="#zo-path">Trajectories</a> · <a href="#zo-late">Time inside</a> · <a href="#zo-inspect">Inspect an update</a> · <a href="#zo-field">Directions</a> · <a href="#zo-real">RedPajama</a> · <a href="#zo-results">Results</a></nav><section><h3 id="zo-path">How does α move when we only compare vocabulary overlap?</h3>
+<p>V0.5 tests two mixtures on opposite sides of the current α using the same draw. It steps toward the one missing fewer target spellings and stays still on ties. The probe radius shrinks from 6 to 2 percentage points and the step from 4 to 0.5. There is no LP. Each V0.5 update costs two BPE fits.</p>
+<p>The top row follows every update. The middle row averages all updates so far. The bottom row isolates the final 10% and restarts the color scale. Watch seed 7304 with and without sampling. The white line approximates exact matches on a 1 pp grid.</p>
+<label>Training <select class="zo-mode"><option value="sampled">Sampled</option><option value="exact">Exact</option></select></label><label> Seed <select class="zo-seed"><option >7301</option><option >7302</option><option >7303</option><option selected>7304</option><option >7305</option><option >7306</option><option >7307</option><option >7308</option><option >7309</option><option >7310</option></select></label>
+<a target="_blank" href="../plots/v05/full_synthetic_sampled_7304.webp"><img loading="lazy" data-zo="full_synthetic" src="../plots/v05/full_synthetic_sampled_7304.webp" alt="All four synthetic trajectories, running means and late steps"></a>
+<div id="all-visits">
+<a target="_blank" href="../plots/v05/visits_sampled.webp"><img loading="lazy" data-zo="visits" src="../plots/v05/visits_sampled.webp" alt="Exact vocabulary mismatch for ten seeds across all four methods"></a>
+<p>Each strip follows one seed across BPE fits. All ten seeds appear in the same order in every panel. Pale blue means all 24 target spellings match. Gold means one is missing, orange means two, and dark purple means three or more. A continuous dark band shows a run that keeps missing spellings.</p>
+<p>We verify the current mixture and its running average with full panel weights after every update. V0.5 updates every two fits. V0, V1 and V2 update every fit at η = 1. Averages exclude the initial mixture.</p>
+<p>Open individual heatmaps for <a href="../plots/v05/visits_v0.webp">V0</a> · <a href="../plots/v05/visits_v1.webp">V1</a> · <a href="../plots/v05/visits_v2.webp">V2</a> · <a href="../plots/v05/visits.webp">V0.5</a></p></div>
+<a target="_blank" href="../plots/v05/shares_sampled_7304.webp"><img loading="lazy" data-zo="shares" src="../plots/v05/shares_sampled_7304.webp" alt="Source shares, error and exact missing spellings for V0.5"></a>
+<p>Dotted lines show the original source shares. A mixture can differ from those shares and still recover all 24 spellings. The lower right plot checks the current mixture and its running average separately using full panel weights rounded to one million units.</p><h3 id="zo-late">Entering the white region and staying there</h3><p>In the <a href="#all-visits">four-method heatmap</a>, the sampled running averages for V1 and V2 matched on every update across the final 500 fits for all ten seeds. Their current estimates matched on 25.4% and 22.1% of those updates respectively. Without sampling, none of the three LP methods entered the exact-match region in these ten runs. V0.5 entered on eight seeds.</p><h3>V0.5 by seed</h3>
+<a target="_blank" href="../plots/v05/visits.webp"><img loading="lazy" data-zo="" src="../plots/v05/visits.webp" alt="Verified spelling mismatch at each update by seed and estimator"></a>
+<p>Read each row from left to right. Pale blue marks an exact vocabulary match. Compare the alternating colors on the left with the long uninterrupted stretches on the right. On seed 7310 (bottom strip), early errors keep affecting the average long after the sampled path first enters.</p>
+<a target="_blank" href="../plots/v05/retention.webp"><img loading="lazy" data-zo="" src="../plots/v05/retention.webp" alt="Every V0.5 update checked against the exact vocabulary"></a>
+<p>Light blue gives the fraction inside at each update. Orange counts seeds that have ever entered. All sampled V0.5 runs finished inside, yet each left the region between 55 and 98 times. The running average moves more smoothly, but for seed 7310 it never entered. Exact V0.5 finished inside on eight seeds.</p>
+<p>Over the last 750 updates per seed, the sampled input checks produced 6,912 distinct merge orders but only 74 distinct vocabularies across 7,500 observations. The corresponding exact runs produced 93 orders and five vocabularies. Different merge orders can still give the same set of spellings.</p>
+<label>Training <select class="zo-mode"><option value="sampled">Sampled</option><option value="exact">Exact</option></select></label><label> Seed <select class="zo-seed"><option >7301</option><option >7302</option><option >7303</option><option selected>7304</option><option >7305</option><option >7306</option><option >7307</option><option >7308</option><option >7309</option><option >7310</option></select></label>
+<a target="_blank" href="../plots/v05/zoom_sampled_7304.webp"><img loading="lazy" data-zo="zoom" src="../plots/v05/zoom_sampled_7304.webp" alt="Input, probe and output mismatch on the same zoomed simplex"></a>
+<p>Left shows an offline fit at the input α with the probe pair’s documents. Middle shows the two scores that actually guide the update. Right verifies the output with exact weights. Only points near the contour are shown. In exact mode all three use full panels.</p>
+<h3>What happens if V0.5 starts at the original mixture?</h3>
+<a target="_blank" href="../plots/v05/truth.webp"><img loading="lazy" data-zo="" src="../plots/v05/truth.webp" alt="First ten V0.5 steps from the true mixture across 200 runs"></a>
+<p>Starting at 50/30/20 does not guarantee staying inside. After ten updates, 60.5% of exact and 40.5% of sampled runs were inside. Even noiseless V0.5 has random probe directions.</p><h3 id="zo-selection">What can we infer from a good probe?</h3>
+<a target="_blank" href="../plots/v05/selection.webp"><img loading="lazy" data-zo="" src="../plots/v05/selection.webp" alt="V0.5 distance to original mixture, change by mismatch and exact verification of selection rules"></a>
+<p>Left and middle group updates by the offline input check. Counts below each group include repeated visits. Negative change means moving closer to 50/30/20. Right compares the first, last and mean of all probes tied for the lowest observed mismatch in each run. We check each result with exact weights. In sampled runs those choices recovered all spellings on 8, 6 and 10 seeds respectively. These are retrospective comparisons on the same ten seeds.</p><h3 id="zo-inspect">Inspect one V0.5 decision</h3>
+<label>Training <select class="zo-mode"><option value="sampled">Sampled</option><option value="exact">Exact</option></select></label><label> Seed <select class="zo-seed"><option >7301</option><option >7302</option><option >7303</option><option selected>7304</option><option >7305</option><option >7306</option><option >7307</option><option >7308</option><option >7309</option><option >7310</option></select></label>
+<label> Update <input id="zo-number" type="number" min="1" max="1000" value="15"></label>
+<button id="zo-first">First verified hit</button>
+<input id="zo-range" type="range" min="1" max="1000" value="15" aria-label="V0.5 update" style="width:100%">
+<p id="zo-result"></p>
+<svg id="zo-pair" role="img" aria-label="Zoomed path through the selected update with probe locations" viewBox="0 0 500 218" style="display:block;width:100%;max-width:820px;margin:auto"></svg>
+<canvas id="zo-chart" style="width:100%;height:285px;cursor:crosshair"></canvas>
+<p>Click the trace to inspect an update. The top panel tracks distance to 50/30/20. The bottom checks exact vocabulary recovery.</p>
+<div style="overflow:auto"><table><thead><tr><th>Mixture</th><th>Garden</th><th>Sailing</th><th>Weather</th><th>Missing</th></tr></thead><tbody id="zo-table"></tbody></table></div>
+<p id="zo-diff"></p></section><section><h3 id="zo-noise">What stops moving when we remove sampling?</h3>
+<p>On seed 7304 the noiseless V0.5 path ends at the edge with zero Sailing weight. On both 7304 and 7310 the next 986 pairs tie at five missing spellings. These runs stop because both probes look equally good. The LP methods have a different reason for stopping.</p>
+<label> Seed <select class="zo-seed"><option >7301</option><option >7302</option><option >7303</option><option selected>7304</option><option >7305</option><option >7306</option><option >7307</option><option >7308</option><option >7309</option><option >7310</option></select></label><a target="_blank" href="../plots/v05/full_synthetic_exact_7304.webp"><img loading="lazy" data-zo="exact" src="../plots/v05/full_synthetic_exact_7304.webp" alt="Noiseless paths and running means for all four methods"></a>
+<a target="_blank" href="../plots/v05/visits_exact.webp"><img loading="lazy" data-zo="" src="../plots/v05/visits_exact.webp" alt="All ten seeds with noiseless training across all four methods"></a>
+<a target="_blank" href="../plots/v05/stalls.webp"><img loading="lazy" data-zo="" src="../plots/v05/stalls.webp" alt="Where exact and sampled paths diverge on seeds 7304 and 7310"></a>
+<p>Purple dots mark probes after the final move. On the right, the sampled paths stop at the first verified hit for display. They can diverge before hitting the plateau, so this comparison cannot establish whether sampling frees a run initialized there.</p>
+<a target="_blank" href="../plots/v05/churn.webp"><img loading="lazy" data-zo="" src="../plots/v05/churn.webp" alt="Changes to alpha, native merge ranks and vocabulary per update"></a>
+<p>Each point averages per-update changes across ten seeds in a 20-fit block. For the merge and spelling panels we compare consecutive native BPE lists at the input mixtures. For V0.5 we reconstructed these lists offline using the same documents as each probe pair. Even as the sampled V0.5 steps shrink, merge ranks keep changing.</p><h3 id="zo-field">Which directions can V0.5 detect?</h3>
+<p>The Gaussian field in the December report uses the entire grid. Here we evaluate V0.5 directly with 32 evenly spaced probe pairs at each of 171 interior points. Compare the beginning and end of its schedule. The late arrows are enlarged 8×.</p>
+<a target="_blank" href="../plots/v05/field.webp"><img loading="lazy" data-zo="" src="../plots/v05/field.webp" alt="Mean noiseless V0.5 update and frequency of tied probes at both radii"></a>
+<p>At a radius of 6 pp, all 32 pairs tied at 2 grid points. At 2 pp this happened at 49 points. Reducing the radius can leave the search with no preferred direction even outside the white contour.</p><h3 id="zo-real">How do the paths change on RedPajama?</h3>
+<p>Each method uses 200 fits. The background uses full reference panels on a 2 pp grid. For independent panels the best grid points still miss 8 spellings at size 1,000 and 2 at size 5,000. A best grid cell need not be an exact solution.</p><select id="zo-rp"><option value="copies_1000">Copied 1,000</option><option value="independent_1000">Independent 1,000</option><option value="independent_5000">Independent 5,000</option></select><label> Seed <select class="zo-seed"><option >7301</option><option >7302</option><option >7303</option><option selected>7304</option><option >7305</option><option >7306</option><option >7307</option><option >7308</option><option >7309</option><option >7310</option></select></label><a target="_blank" href="../plots/v05/full_redpajama_copies_1000_7304.webp"><img loading="lazy" data-zo="rp" src="../plots/v05/full_redpajama_copies_1000_7304.webp" alt="RedPajama all updates, running mean and late trajectory"></a></section><h2 id="zo-results">Checkpoint comparisons</h2><!-- /ZO --><nav><label for="setting">Setting</label><select id="setting"></select><span id="count"></span></nav>
+<p id="desc"></p>
+<section>
+<h2 id="final"></h2><div id="scroll"><table id="results"></table></div>
+<p id="note"></p>
+<p>Each V0.5 update costs two BPE fits. At odd budgets we show the last completed update.
+Evaluation checks are separate from the search budget. The middle panels show mean absolute error in mixture
+weights across sources and seeds, in percentage points. Several mixtures can produce the same vocabulary.</p>
+<a id="curveLink" target="_blank"><img id="curve" alt="Recovery and mixture error by fit budget"></a>
+<p>Lower right shows the best mismatch that V0.5 observed during optimization, averaged over seeds.
+The band covers the middle 50% of seeds. A sampled probe can match by chance. Use the checks
+in the left panels to judge the estimates the algorithm returns.</p>
+</section>
+<section>
+<h2>Where did each estimate move?</h2>
+<nav><button id="prev">← Previous</button><label for="seed">Seed</label><select id="seed"></select>
+<button id="next">Next →</button><span id="page"></span></nav>
+<p id="truth"></p>
+<p>Circle = initial mixture · Diamond = final estimate · Turquoise star = original mixture.
+Colors move from purple to yellow as the fit budget increases. Lines connect saved checkpoints and may skip
+intermediate moves. <span id="boundary"></span> Open a plot for full resolution.</p>
+<a id="mapLink" target="_blank"><img id="map" alt="Checkpoint trajectories and running averages on the simplex"></a>
+</section>
+
+<script>
+const groups = [{"label": "Synthetic exact", "tag": "synthetic_exact", "seeds": [7301, 7302, 7303, 7304, 7305, 7306, 7307, 7308, 7309, 7310], "note": "The left panels show the share of seeds recovering every target spelling using full panel weights rounded to one million units at each checkpoint. Any mixture with that vocabulary counts, even if its weights differ from the original. Upper right shows the fraction of seeds that ever matched by each budget, including hits between checkpoints. Solid lines track current estimates. Dashed lines track running averages. The dotted black line tracks V0.5 probes verified offline (80.0% by the final budget). A probe can succeed even if the algorithm moves elsewhere.", "budget": 2000, "table": "<thead><tr><th>Method<\/th><th>Exact match \u00b7 current<\/th><th>Exact match \u00b7 average<\/th><th>\u03b1 MAE \u00b7 current<\/th><th>\u03b1 MAE \u00b7 average<\/th><th>Ever \u00b7 current<\/th><th>Ever \u00b7 average<\/th><\/tr><\/thead><tbody><tr><td>V0.5<\/td><td>80.0%<\/td><td>80.0%<\/td><td>6.37 pp<\/td><td>6.32 pp<\/td><td>80.0%<\/td><td>80.0%<\/td><\/tr><tr><td>V0<\/td><td>0.0%<\/td><td>0.0%<\/td><td>12.73 pp<\/td><td>12.73 pp<\/td><td>0.0%<\/td><td>0.0%<\/td><\/tr><tr><td>V1<\/td><td>0.0%<\/td><td>0.0%<\/td><td>6.35 pp<\/td><td>6.36 pp<\/td><td>0.0%<\/td><td>0.0%<\/td><\/tr><tr><td>V2<\/td><td>0.0%<\/td><td>0.0%<\/td><td>7.90 pp<\/td><td>7.91 pp<\/td><td>0.0%<\/td><td>0.0%<\/td><\/tr><\/tbody>", "description": "V0.5 compares two opposite probes using exact panel weights. The radius shrinks linearly from 6 to 2 pp. The step toward the better side shrinks from 4 to 0.5 pp. Ties leave the estimate unchanged. Both probes and updates are projected onto the simplex. V0\u2013V2 use the saved \u03b7 = 1 runs.", "contour": true, "truth": "Garden notes 50% \u00b7 Sailing notes 30% \u00b7 Weather notes 20%"}, {"label": "Synthetic sampled", "tag": "synthetic_sampled", "seeds": [7301, 7302, 7303, 7304, 7305, 7306, 7307, 7308, 7309, 7310], "note": "The left panels show the share of seeds recovering every target spelling using full panel weights rounded to one million units at each checkpoint. Any mixture with that vocabulary counts, even if its weights differ from the original. Upper right shows the fraction of seeds that ever matched by each budget, including hits between checkpoints. Solid lines track current estimates. Dashed lines track running averages. The dotted black line tracks V0.5 probes verified offline (100.0% by the final budget). A probe can succeed even if the algorithm moves elsewhere.", "budget": 2000, "table": "<thead><tr><th>Method<\/th><th>Exact match \u00b7 current<\/th><th>Exact match \u00b7 average<\/th><th>\u03b1 MAE \u00b7 current<\/th><th>\u03b1 MAE \u00b7 average<\/th><th>Ever \u00b7 current<\/th><th>Ever \u00b7 average<\/th><\/tr><\/thead><tbody><tr><td>V0.5<\/td><td>100.0%<\/td><td>90.0%<\/td><td>2.75 pp<\/td><td>2.77 pp<\/td><td>100.0%<\/td><td>90.0%<\/td><\/tr><tr><td>V0<\/td><td>0.0%<\/td><td>40.0%<\/td><td>5.00 pp<\/td><td>2.14 pp<\/td><td>100.0%<\/td><td>60.0%<\/td><\/tr><tr><td>V1<\/td><td>10.0%<\/td><td>100.0%<\/td><td>3.97 pp<\/td><td>1.39 pp<\/td><td>100.0%<\/td><td>100.0%<\/td><\/tr><tr><td>V2<\/td><td>20.0%<\/td><td>100.0%<\/td><td>4.06 pp<\/td><td>1.50 pp<\/td><td>100.0%<\/td><td>100.0%<\/td><\/tr><\/tbody>", "description": "V0.5 compares two opposite probes using the same document draw. The radius shrinks linearly from 6 to 2 pp. The step toward the better side shrinks from 4 to 0.5 pp. Ties leave the estimate unchanged. Both probes and updates are projected onto the simplex. V0\u2013V2 use the saved \u03b7 = 1 runs.", "contour": true, "truth": "Garden notes 50% \u00b7 Sailing notes 30% \u00b7 Weather notes 20%"}, {"label": "RedPajama copies 1000", "tag": "redpajama_copies_1000", "seeds": [7301, 7302, 7303, 7304, 7305, 7306, 7307, 7308, 7309, 7310], "note": "The left panels show mean missing target spellings on three fresh draws paired across methods. Lower is better. A perfect match on a sampled draw can disappear on the next draw. Independent reference panels may lack an exact solution. These checkpoints cannot tell us when a run first matched.", "budget": 200, "table": "<thead><tr><th>Method<\/th><th>Mean missing \u00b7 current<\/th><th>Mean missing \u00b7 average<\/th><th>\u03b1 MAE \u00b7 current<\/th><th>\u03b1 MAE \u00b7 average<\/th><\/tr><\/thead><tbody><tr><td>V0.5<\/td><td>8.27<\/td><td>8.63<\/td><td>2.33 pp<\/td><td>2.25 pp<\/td><\/tr><tr><td>V0<\/td><td>10.03<\/td><td>8.80<\/td><td>7.03 pp<\/td><td>3.44 pp<\/td><\/tr><tr><td>V1<\/td><td>8.43<\/td><td>8.13<\/td><td>3.37 pp<\/td><td>2.37 pp<\/td><\/tr><tr><td>V2<\/td><td>8.63<\/td><td>8.63<\/td><td>3.64 pp<\/td><td>2.30 pp<\/td><\/tr><\/tbody>", "description": "V0.5 compares two opposite probes using the same document draw. The radius shrinks linearly from 6 to 2 pp. The step toward the better side shrinks from 4 to 0.5 pp. Ties leave the estimate unchanged. Both probes and updates are projected onto the simplex. V0\u2013V2 use the saved \u03b7 = 1 runs.", "contour": false, "truth": "Wikipedia 50% \u00b7 GitHub 30% \u00b7 arXiv 20%"}, {"label": "RedPajama independent 1000", "tag": "redpajama_independent_1000", "seeds": [7301, 7302, 7303, 7304, 7305, 7306, 7307, 7308, 7309, 7310], "note": "The left panels show mean missing target spellings on three fresh draws paired across methods. Lower is better. A perfect match on a sampled draw can disappear on the next draw. Independent reference panels may lack an exact solution. These checkpoints cannot tell us when a run first matched.", "budget": 200, "table": "<thead><tr><th>Method<\/th><th>Mean missing \u00b7 current<\/th><th>Mean missing \u00b7 average<\/th><th>\u03b1 MAE \u00b7 current<\/th><th>\u03b1 MAE \u00b7 average<\/th><\/tr><\/thead><tbody><tr><td>V0.5<\/td><td>10.50<\/td><td>10.83<\/td><td>2.67 pp<\/td><td>3.12 pp<\/td><\/tr><tr><td>V0<\/td><td>13.17<\/td><td>11.53<\/td><td>9.05 pp<\/td><td>5.86 pp<\/td><\/tr><tr><td>V1<\/td><td>11.40<\/td><td>11.37<\/td><td>4.17 pp<\/td><td>2.79 pp<\/td><\/tr><tr><td>V2<\/td><td>11.43<\/td><td>11.23<\/td><td>3.30 pp<\/td><td>1.46 pp<\/td><\/tr><\/tbody>", "description": "V0.5 compares two opposite probes using the same document draw. The radius shrinks linearly from 6 to 2 pp. The step toward the better side shrinks from 4 to 0.5 pp. Ties leave the estimate unchanged. Both probes and updates are projected onto the simplex. V0\u2013V2 use the saved \u03b7 = 1 runs.", "contour": false, "truth": "Wikipedia 50% \u00b7 GitHub 30% \u00b7 arXiv 20%"}, {"label": "RedPajama independent 5000", "tag": "redpajama_independent_5000", "seeds": [7301, 7302, 7303, 7304, 7305, 7306, 7307, 7308, 7309, 7310], "note": "The left panels show mean missing target spellings on three fresh draws paired across methods. Lower is better. A perfect match on a sampled draw can disappear on the next draw. Independent reference panels may lack an exact solution. These checkpoints cannot tell us when a run first matched.", "budget": 200, "table": "<thead><tr><th>Method<\/th><th>Mean missing \u00b7 current<\/th><th>Mean missing \u00b7 average<\/th><th>\u03b1 MAE \u00b7 current<\/th><th>\u03b1 MAE \u00b7 average<\/th><\/tr><\/thead><tbody><tr><td>V0.5<\/td><td>4.13<\/td><td>4.37<\/td><td>2.73 pp<\/td><td>3.17 pp<\/td><\/tr><tr><td>V0<\/td><td>4.87<\/td><td>5.63<\/td><td>4.57 pp<\/td><td>4.74 pp<\/td><\/tr><tr><td>V1<\/td><td>4.83<\/td><td>4.90<\/td><td>2.95 pp<\/td><td>3.14 pp<\/td><\/tr><tr><td>V2<\/td><td>5.03<\/td><td>5.13<\/td><td>2.87 pp<\/td><td>3.32 pp<\/td><\/tr><\/tbody>", "description": "V0.5 compares two opposite probes using the same document draw. The radius shrinks linearly from 6 to 2 pp. The step toward the better side shrinks from 4 to 0.5 pp. Ties leave the estimate unchanged. Both probes and updates are projected onto the simplex. V0\u2013V2 use the saved \u03b7 = 1 runs.", "contour": false, "truth": "Wikipedia 50% \u00b7 GitHub 30% \u00b7 arXiv 20%"}], el = id => document.getElementById(id);
+const menu = el('setting'), seed = el('seed');
+groups.forEach((g,i)=>menu.add(new Option(g.label,i)));
+function showSeed(){
+  const g = groups[menu.value];
+  el('page').textContent = (seed.selectedIndex+1)+' / '+g.seeds.length;
+  el('map').src = el('mapLink').href = '../plots/v05/'+g.tag+'_'+seed.value+'.webp';
+}
+function showSetting(){
+  const g = groups[menu.value], last = seed.value;
+  seed.replaceChildren(...g.seeds.map(n=>new Option(n,n)));
+  if(last && g.seeds.includes(Number(last))) seed.value = last;
+  el('count').textContent = g.seeds.length+' seeds';
+  el('desc').textContent = g.description;
+  el('final').textContent = 'Results at '+g.budget.toLocaleString()+' BPE fits';
+  el('results').innerHTML = g.table;
+  el('note').textContent = g.note;
+  el('curve').src = el('curveLink').href = '../plots/v05/'+g.tag+'.webp';
+  el('truth').textContent = g.truth;
+  el('boundary').textContent = g.contour ? 'The white boundary approximates exact matches on the 1 percentage point grid.' : '';
+  showSeed();
+}
+function step(by){seed.selectedIndex = (seed.selectedIndex+by+seed.length)%seed.length;showSeed()}
+el('prev').onclick = ()=>step(-1);
+el('next').onclick = ()=>step(1);
+menu.onchange = showSetting;
+seed.onchange = showSeed;
+showSetting();
+</script><!-- ZO:js --><script>
+(()=>{
+const $=x=>document.getElementById('zo-'+x), all=s=>document.querySelectorAll(s);
+const canvas=$('chart'),slider=$('range'),number=$('number');
+let s='7304',mode='sampled',data,version=0;
+function curve(t){
+ const ctx=canvas.getContext('2d'),w=canvas.clientWidth,h=285;
+ canvas.width=w*2;canvas.height=h*2;ctx.scale(2,2);
+ const X=i=>40+(w-60)*i/999, err=p=>100*p.reduce((v,a,j)=>v+Math.abs(a-[.5,.3,.2][j]),0)/3;
+ const raw=data.post.map(err), avg=data.mean.map(err);
+ ctx.font='12px system-ui';
+ for(const [row,u,v,label] of [[0,raw,avg,'α MAE (pp)'],[1,data.cur,data.avg,'Missing spellings']]){
+  const top=25+row*132,m=Math.ceil(Math.max(...u,...v,1)),Y=a=>top+95-95*a/m;
+  ctx.fillStyle='#16354b';ctx.fillText(label,40,top-7);
+  for(const k of [0,m]){ctx.fillText(k,10,Y(k)+3);ctx.fillRect(40,Y(k),w-60,.45)}
+  for(const [a,color,title,x] of [[u,'#027565','Current',.51],[v,'#bc520d','Average',.74]]){
+   ctx.strokeStyle=ctx.fillStyle=color;ctx.fillText(title,x*w,top-7);
+   ctx.beginPath();a.forEach((r,i)=>ctx.lineTo(X(i),Y(r)));ctx.lineWidth=1.35;ctx.stroke()
+  }
+  ctx.fillStyle='#1f273d';ctx.fillRect(X(t),top,1,96)
+ }
+ for(const j of [1,250,500,750,1000])ctx.fillText(j,X(j-1)-10,272)
+}
+function show(t){
+ if(!data)return;
+ const i=Math.min(1000,Math.max(1,Math.round(t)||1))-1,j=i*2;
+ number.value=slider.value=i+1;
+ const a=data.loss[j],b=data.loss[j+1],hit=data.cur.indexOf(0);
+ $('result').textContent='Seed '+s+' · '+mode+' · '+(j+2)+' fits. '+(a===b?'Tie. α stays fixed.':'Step toward probe '+(a<b?'A.':'B.'))+' '+(hit<0?'No verified iterate hit.':'First verified iterate hit at update '+(hit+1)+'.');
+ $('first').disabled=hit<0;
+ $('table').innerHTML=[['Input (offline)',data.pre[i],data.preMiss[i]],['Probe A',data.probes[j],a],['Probe B',data.probes[j+1],b],['Output (exact)',data.post[i],data.cur[i]],['Running mean (exact)',data.mean[i],data.avg[i]]].map(([title,p,n])=>'<tr><td>'+title+'</td>'+p.map(x=>'<td>'+(100*x).toFixed(2)+'%</td>').join('')+'<td>'+n+'</td></tr>').join('');
+ const [lost,added]=data.diff[i];
+ $('diff').textContent=lost.length?'The output lacks '+lost.join(', ')+'. Extra spellings include '+added.join(', ')+'.':'The output recovers every target spelling.';
+ const xy=p=>[p[1]+p[2]/2,p[2]*.8660254], origin=xy(data.pre[i]);
+ const X=p=>124+1200*(xy(p)[0]-origin[0]), Y=p=>107-1200*(xy(p)[1]-origin[1]);
+ const pt=(p,r,c)=>'<circle cx="'+X(p)+'" cy="'+Y(p)+'" r="'+r+'" fill="'+c+'" stroke="#193848"/>';
+ const probe=[data.probes[j],data.probes[j+1]];
+ const points=arr=>arr.map(p=>X(p)+','+Y(p)).join(' ');
+ const line=(arr,c,dash='')=>'<polyline points="'+points(arr)+'" stroke="'+c+'" stroke-width="1.5" stroke-dasharray="'+dash+'" fill="none"/>';
+ $('pair').innerHTML='<defs><clipPath id="zo-cut"><rect width="248" height="214"/></clipPath></defs><g clip-path="url(#zo-cut)"><rect width="248" height="214" fill="#eef4f7"/><polygon points="'+points([[1,0,0],[0,1,0],[0,0,1]])+'" fill="#d2e5e9" stroke="#45647c"/>'+line(data.pre.slice(Math.max(0,i-20),i+1),'#7995a9')+line(probe,'#555','3 3')+line([data.pre[i],data.post[i]],'#005b4e')+pt(data.pre[i],5,'white')+pt(data.post[i],3,'#0c907b')+pt(probe[0],4,'#e4a127')+pt(probe[1],4,'#b873cf')+'</g><g font-family="system-ui" fill="#1d3549" font-size="10"><text x="265" y="27" font-weight="bold">Centered on the input mixture</text><text x="265" y="49">Weather ↑    Garden ↙    Sailing ↘</text><text x="265" y="75">White ring · input</text><text x="265" y="92" fill="#006254">Green · output</text><text x="265" y="109" fill="#955600">Gold · A missed '+a+'</text><text x="265" y="126" fill="#803595">Purple · B missed '+b+'</text><text x="265" y="150">Gray path · up to 20 previous steps</text><path d="M265 172h60" stroke="#12364a"/><text x="265" y="188">5 percentage points</text></g>';
+ curve(i)
+}
+async function refresh(){
+ const ticket=++version;
+ all('.zo-seed').forEach(e=>e.value=s);all('.zo-mode').forEach(e=>e.value=mode);
+ const kinds={full_synthetic:'full_synthetic_'+mode,shares:'shares_'+mode,exact:'full_synthetic_exact',zoom:'zoom_'+mode,rp:'full_redpajama_'+$('rp').value};
+ all('img[data-zo]').forEach(img=>{const k=img.dataset.zo;if(k==='visits')img.parentNode.href=img.src='../plots/v05/visits_'+mode+'.webp?v=2';else if(k)img.parentNode.href=img.src='../plots/v05/'+kinds[k]+'_'+s+'.webp'});
+ data=null;$('pair').innerHTML='';$('result').textContent='Loading…';$('table').innerHTML='';$('diff').textContent='';canvas.width=canvas.width;
+ try{
+  const r=await fetch('zo_'+mode+'_'+s+'.json');if(!r.ok)throw Error();
+  const d=await r.json();if(ticket!==version)return;data=d;show(+slider.value)
+ }catch(e){if(ticket===version)$('result').textContent='Could not load the trace. Open this report through the local HTTP server.'}
+}
+slider.oninput=()=>show(+slider.value);number.onchange=()=>show(+number.value);
+$('first').onclick=()=>{if(data)show(data.cur.indexOf(0)+1)};
+canvas.onclick=e=>show(1+(e.offsetX-40)*999/(canvas.clientWidth-60));
+window.addEventListener('resize',()=>show(+slider.value));
+all('.zo-seed').forEach(e=>e.onchange=()=>{s=e.value;refresh()});
+all('.zo-mode').forEach(e=>e.onchange=()=>{mode=e.value;refresh()});
+$('rp').onchange=refresh;
+const lr=document.getElementById('lr-seeds');
+if(lr)all('.zo-seed').forEach(e=>e.addEventListener('change',()=>{const btn=[...lr.children].find(b=>b.textContent===e.value);if(btn)btn.click()}));
+if(lr)lr.addEventListener('click',e=>{if(e.target.tagName==='BUTTON'){if(s!==e.target.textContent){s=e.target.textContent;refresh()}}});
+refresh();
+})();
+</script><!-- /ZO --></html>

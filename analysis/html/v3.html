@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>V3 | Averaging independent V2 proposals</title>
+<style>
+*{box-sizing:border-box}body{background:#f0f5f7;color:#142f43;font:16px/1.55 system-ui;margin:0 auto;padding:2% 3%;max-width:1450px}
+p{max-width:96ch}h1,h2,h3{line-height:1.2;margin:.6em 0}h1{font-size:clamp(27px,3vw,42px)}
+section,nav{background:white;border:1px solid #d5e1e7;padding:1.2rem;border-radius:12px;margin:1rem 0}
+nav,.tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap}nav{position:sticky;top:0;z-index:3;padding:10px}
+section{scroll-margin-top:142px}
+#panels{display:grid;gap:12px}#panels.paired{grid-template-columns:repeat(auto-fit,minmax(min(100%,510px),1fr))}
+#panels img,#fieldPlot{aspect-ratio:14/9.6}#path{aspect-ratio:16/8.4}
+nav{justify-content:space-between}a,b,strong{color:#005d62}button,select{background:#fff;color:#004754;border:1px solid #8da6af;border-radius:6px;font:inherit;padding:4px 10px;cursor:pointer}
+button[aria-pressed=true]{background:#124457;color:white}img{width:100%;display:block}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px;white-space:nowrap}th,td{text-align:right;padding:7px;border-bottom:1px solid #d7e2e7}th:first-child,td:first-child{text-align:left}
+tr.active{background:#dff3fa;font-weight:600}th{color:#365265}small{font-weight:700;letter-spacing:.09em;color:#006568}
+@media(max-width:760px){nav{position:static}}
+</style>
+<small>SAMPLED SYNTHETIC STUDY &nbsp; / &nbsp; V3 &nbsp; / &nbsp; FIXED PROPOSALS AND FIXED MOVES</small>
+<h1>What happens if we average V2 proposals before moving?</h1>
+<p>At each update, freeze α and draw <i>K</i> independent corpora of 900 notes each. Train BPE and solve V2 once per corpus. Replace α with the average of those <i>K</i> solutions. V3 uses η = 1 and keeps no running average.</p>
+<nav><div class="tools"><button id="prev">← Previous</button><label>Seed <select id="seed"></select></label><button id="next">Next →</button></div>
+<div class="tools"><a href="#summary">Fixed budget</a> · <a href="#field">Field overlay</a> · <a href="#paths">Trajectories</a> · <a href="#visits">Mismatch</a> · <a href="#design">Schedules</a> · <a href="#moves">Equal moves</a> · <a href="#model">Noise model</a> · <a href="#comparison">Comparison</a></div></nav>
+<section id="summary">
+<h2>Fixed budget · 2,000 LP proposals per run</h2>
+<p><b>At this budget, large batches made the steps smaller, but recovery got worse.</b> Fixed 80 never matched on any seed. Seven of its endpoints cluster near 48.7 / 24.8 / 26.5, where two spellings are missing. V2’s running mean matched on all ten seeds throughout the final 500 proposals.</p>
+<p>Compare the three schedules with 125 moves. Increasing batches reached the white region on seven seeds by proposal 56 and lost every match by the final 500. Reversing the schedule also produced seven hits, all first reached after proposal 1,500. Fixed 16 reached it on only three seeds.</p>
+<a href="../plots/v3/endpoints.webp" target="_blank"><img src="../plots/v3/endpoints.webp" alt="Final mixtures for all ten seeds on the same zoomed simplex"></a>
+<div style="overflow:auto"><table><thead><tr><th>Estimate</th><th>Updates</th><th>Ever / 10</th><th>Median first hit</th><th>Last 500 inside</th><th>Final / 10</th><th>Final missing</th><th>Late step (pp)</th></tr></thead><tbody><tr><td>V2 · current</td><td>2000</td><td>10</td><td>20</td><td>22.1%</td><td>2</td><td>1.40</td><td>1.053</td></tr><tr><td>V2 · running mean</td><td>2000</td><td>10</td><td>201</td><td>100.0%</td><td>10</td><td>0.00</td><td>0.003</td></tr><tr><td>V3 · 4</td><td>500</td><td>7</td><td>272</td><td>4.3%</td><td>1</td><td>1.60</td><td>0.562</td></tr><tr><td>V3 · 16</td><td>125</td><td>3</td><td>816</td><td>1.6%</td><td>0</td><td>1.80</td><td>0.291</td></tr><tr><td>V3 · 80</td><td>25</td><td>0</td><td>—</td><td>0.0%</td><td>0</td><td>1.80</td><td>0.151</td></tr><tr><td>V3 · 1 → 64</td><td>125</td><td>7</td><td>17</td><td>0.0%</td><td>0</td><td>1.70</td><td>0.149</td></tr><tr><td>V3 · 64 → 1</td><td>125</td><td>7</td><td>1,961</td><td>2.3%</td><td>1</td><td>1.50</td><td>0.715</td></tr></tbody></table></div>
+<p><b>Median first hit</b> counts LP proposals among seeds that ever matched. <b>Last 500 inside</b> is the percentage of budgets 1,501 through 2,000 with an exact match, pooled across seeds. <b>Final missing</b> averages the final spelling count missing across all ten seeds. <b>Late step</b> is the mean distance between successive displayed estimates in simplex coordinates for updates completed after proposal 1,500.</p>
+</section>
+<section id="field"><h2>How far do the trajectories stray from the mean V2 update?</h2>
+<p style="font:1.35em Georgia,serif">α<sub>t+1</sub> = α<sub>t</sub> + b(α<sub>t</sub>) + ε<sub>t</sub> / √K<sub>t</sub></p>
+<p>The pale arrows estimate the same drift <i>b</i> in every panel from 128 draws per grid point. Gold lines trace the actual steps. At a fixed input, averaging K independent proposals divides the noise covariance by K. The residual ε has conditional mean zero and the covariance of a single proposal. Its distribution can vary with the input and batch size.</p>
+<div class="tools"><label>Window <select id="windowSize"><option value="500">Last 500 proposals</option><option value="100">Last 100 proposals</option><option value="2000">All 2,000 proposals</option></select></label></div>
+<a id="fieldLink" target="_blank"><img id="fieldPlot" alt="Six paired trajectories over the same expected V2 drift, with exact vocabulary matches outlined in white"></a>
+<p>Each zoom starts at the last completed estimate before the window. Counts include every batch completed during the window. The green cross shows the V2 mean over all 2,000 proposals. Zooms can clip distant steps. They show the 1 pp grid, while the full simplex shows arrows every 3 pp for clarity. Arrows shorter than 0.025 pp are hidden.</p>
+<p>Try seed 7303. V2 moves between the upper and lower edges of the white region. Fixed 4, fixed 16 and increasing batches stay near the lower tip late in the run. The shorter paths reflect both smaller steps and fewer moves. Clustering alone cannot establish a fixed point.</p>
+</section>
+<section id="paths"><h2>How does the mixture move?</h2>
+<div class="tools"><label>View <select id="view"><option value="full">Full simplex</option><option value="late">Zoom · final 500 proposals</option></select></label></div>
+<p>Each seed starts from the same mixture across schedules. The white contour approximates exact matches on a 1 percentage point grid. Click any plot to see it at full size. The zoom can clip distant points.</p>
+<a id="pa" target="_blank"><img id="path" alt="V2 and V3 mixture paths over vocabulary mismatch contours"></a>
+<h3>Final mixture for the selected seed</h3>
+<div style="overflow:auto"><table><thead><tr><th>Estimate</th><th>Garden (%)</th><th>Sailing (%)</th><th>Weather (%)</th><th>Missing</th><th>First hit</th><th>Last hit</th></tr></thead><tbody id="details"></tbody></table></div>
+<p>First and last hits give the cumulative LP cost at completed updates with exact recovery. A dash means this run never matched.</p></section>
+<section id="visits"><h2>When do the estimates enter and leave the white region?</h2>
+<div class="tools"><label>Budget <select id="end"><option value="2000">All 2,000 proposals</option><option value="400">First 400 proposals</option></select></label></div>
+<p>Each group has ten strips, ordered by seed from 7301 through 7310. During a batch we show the last completed estimate. Gray marks the wait for the first estimate. Dashed lines mark changes in batch size. The narrow column on the right repeats the last displayed budget.</p>
+<a id="ha" target="_blank"><img id="heat" alt="Missing spellings by seed and LP budget"></a></section>
+<section id="design"><h2>How we spent the same budget</h2>
+<ul>
+<li><b>V2</b> uses one proposal per update. The running mean is a second readout of that same trajectory. Both controls reproduce the archived vocabulary scores.</li>
+<li><b>Fixed V3</b> uses batches of 4, 16 or 80. That buys 500, 125 or 25 moves.</li>
+<li><b>Increasing V3</b> takes 40 updates with one proposal each, 30 with four, 35 with 16 and 20 with 64. Batch sizes change after 40, 160 and 720 proposals.</li>
+<li><b>Decreasing V3</b> reverses those stages, switching after 1,280, 1,840 and 1,960 proposals. Both schedules use exactly the same batches. Compare them with fixed 16 to hold the number of updates at 125.</li>
+</ul>
+<p>The six runs per seed use the same document draw stream at equal LP budgets, with domain counts determined by each current mixture. An identical V2 replay order can reuse a cached LP solution. Every proposal costs one budget unit even on a cache hit. We verify completed estimates separately using deterministic full-panel BPE with shares rounded to a million units. Verification never guides the updates.</p>
+<p><b>Why can this happen if the one-step field pointed inward?</b> The earlier field measured 16 low-mismatch inputs spaced 5 percentage points apart. The fixed-80 cluster sits between grid points. Inward motion at those 16 inputs gives no guarantee about the next step from a nearby mixture. Small late steps near the same incorrect mixture suggest a place to probe for a fixed point. These runs alone cannot establish one.</p>
+<p>This experiment measures finite batches on ten paired synthetic starts. Increasing the batch size reduces noise in the estimate of the mean update and leaves fewer chances to move. A deterministic full-panel run would repeat the same proposal within every batch.</p></section>
+<section id="moves"><h2>Equal moves · 2,000 updates per run</h2>
+<p>Every chain makes 2,000 moves. At K = 80 this allows 80 times as many moves as in the <a href="#field">original fixed-budget comparison</a>. We reuse the original ten V2 trajectories for K = 1. The four other batch sizes together require 2,720,000 LP proposals.</p>
+<p><b>40 of 40 new LP runs included.</b> The Gaussian results cover 20 independent simulations for each of the ten starting mixtures at each K. The path viewer always shows replicate one, irrespective of its outcome.</p>
+<div class="tools">
+<label>Show <select id="source"><option value="both">Both sources</option><option value="real">Sampled LP</option><option value="sim">Gaussian simulation</option></select></label>
+<label>Window <select id="moveWindow"><option value="500">Last 500 moves</option><option value="100">Last 100 moves</option><option value="2000">All 2,000 moves</option></select></label>
+</div>
+<div id="panels" class="paired">
+<div id="realPanel"><h3>Sampled LP</h3><a id="realLink" target="_blank"><img id="realPlot" alt="Sampled LP paths over the mean V2 field"></a></div>
+<div id="simPanel"><h3>Gaussian simulation</h3><a id="simLink" target="_blank"><img id="simPlot" alt="Simulated paths over the same V2 field"></a></div>
+</div>
+<p>Each panel uses the same starting mixture and expected field. The cross averages every post-update mixture, including those outside the selected window. The zoom can clip distant steps. The full view shows every third grid point along each axis. Both views omit arrows below 0.025 pp.</p>
+<p>Select both sources to compare the paths at the same seed and move count. A simulation shares its starting mixture with the LP run. It draws its own noise, so the two paths can visit different regions even under a good model.</p></section>
+<section id="model"><h2>What noise did we simulate?</h2>
+<p style="font:1.35em Georgia,serif">α<sub>t+1</sub> = α<sub>t</sub> + b̂(α<sub>t</sub>) + L(α<sub>t</sub>)z<sub>t</sub> / √K</p>
+<p>At each of the <a href="lp_dense.html">5,151 grid locations</a>, the 128 proposals estimate both the mean step and the covariance Σ of a single proposal. The two simplex coordinates retain all variation because the three shares sum to one. The ellipses in the field viewer use Σ/128. Here we use Σ/K.</p>
+<p>We linearly interpolate the mean and covariance within each 1 pp grid triangle. We take a symmetric matrix square root L with LLᵀ = Σ. Each move draws an independent standard bivariate Gaussian z. Within each start and repeat, all K values share the same z sequence. We project invalid proposals onto the simplex. This occurred 0 times across two million simulated moves.</p>
+<p>The square-root scaling follows from independent sampling within a batch. Gaussian shape and interpolation are assumptions. The simulation can miss discrete LP outcomes, rare jumps, and changes below grid resolution. All repeats share one estimated field, so they do not measure uncertainty in the field itself. Compare the K = 1 control before interpreting a simulated cluster as evidence about the LP.</p></section>
+<section id="comparison"><h2>How well does the simulation reproduce the LP runs?</h2>
+<h3>Sampled LP · ten starts per completed batch size</h3>
+<div style="overflow:auto"><table><thead><tr><th>K</th><th>Chains</th><th>Final hits</th><th>Mean hits</th><th>Late step (pp)</th><th>Late spread (pp)</th></tr></thead><tbody><tr><td>1</td><td>10</td><td>2/10</td><td>10/10</td><td>1.053</td><td>4.755</td></tr><tr><td>8</td><td>10</td><td>0/10</td><td>0/10</td><td>0.400</td><td>0.567</td></tr><tr><td>16</td><td>10</td><td>0/10</td><td>0/10</td><td>0.284</td><td>0.400</td></tr><tr><td>32</td><td>10</td><td>0/10</td><td>0/10</td><td>0.203</td><td>0.282</td></tr><tr><td>80</td><td>10</td><td>0/10</td><td>0/10</td><td>0.126</td><td>0.174</td></tr></tbody></table></div>
+<h3>Gaussian simulation · ten starts × twenty repeats</h3>
+<div style="overflow:auto"><table><thead><tr><th>K</th><th>Chains</th><th>Final hits</th><th>Mean hits</th><th>Late step (pp)</th><th>Late spread (pp)</th></tr></thead><tbody><tr><td>1</td><td>200</td><td>33/200</td><td>195/200</td><td>1.302</td><td>4.761</td></tr><tr><td>8</td><td>200</td><td>9/200</td><td>4/200</td><td>0.413</td><td>0.641</td></tr><tr><td>16</td><td>200</td><td>3/200</td><td>0/200</td><td>0.289</td><td>0.434</td></tr><tr><td>32</td><td>200</td><td>2/200</td><td>0/200</td><td>0.204</td><td>0.304</td></tr><tr><td>80</td><td>200</td><td>1/200</td><td>0/200</td><td>0.128</td><td>0.192</td></tr></tbody></table></div>
+<p><b>Final hits</b> count chains ending with all 24 spellings. <b>Mean hits</b> score the average of all 2,000 states. Both use full-panel BPE. <b>Late step</b> averages step length over the last 500 moves. <b>Late spread</b> is each chain’s root mean squared distance from its own last-500 mean, averaged across chains. Distances use simplex coordinates.</p></section>
+<script>
+const seeds=[7301, 7302, 7303, 7304, 7305, 7306, 7307, 7308, 7309, 7310], el=id=>document.getElementById(id), menu=el('seed');
+seeds.forEach(s=>menu.add(new Option(s,s)));
+function movePlots(){
+  const source=el('source').value;
+  el('panels').classList.toggle('paired',source==='both');
+  for(const type of ['real','sim']){
+    el(type+'Panel').hidden=source!=='both'&&source!==type;
+    el(type+'Link').href=el(type+'Plot').src='../plots/v3_moves/'+type+'_'+el('moveWindow').value+'_'+menu.value+'.webp';
+  }
+}
+el('source').onchange=el('moveWindow').onchange=movePlots;
+menu.value='7303';
+function show(link,img,file){el(link).href=el(img).src='../plots/v3/'+file+'.webp'}
+const details={"7301": [["V2 \u00b7 current", "42.11", "36.84", "21.05", 1, 5, 1885], ["V2 \u00b7 running mean", "48.75", "29.77", "21.48", 0, 11, 2000], ["V3 \u00b7 4", "48.87", "24.50", "26.63", 2, 120, 120], ["V3 \u00b7 16", "48.64", "25.07", "26.29", 2, "\u2014", "\u2014"], ["V3 \u00b7 80", "48.74", "24.81", "26.46", 2, "\u2014", "\u2014"], ["V3 \u00b7 1 \u2192 64", "48.87", "24.90", "26.23", 2, 5, 120], ["V3 \u00b7 64 \u2192 1", "48.63", "24.66", "26.71", 2, 1982, 1985]], "7302": [["V2 \u00b7 current", "48.85", "24.26", "26.89", 2, 2, 1980], ["V2 \u00b7 running mean", "46.87", "31.90", "21.23", 0, 51, 2000], ["V3 \u00b7 4", "44.34", "31.85", "23.82", 0, 28, 2000], ["V3 \u00b7 16", "50.62", "32.59", "16.79", 1, 816, 1680], ["V3 \u00b7 80", "49.87", "33.53", "16.60", 1, "\u2014", "\u2014"], ["V3 \u00b7 1 \u2192 64", "41.69", "36.44", "21.87", 1, 2, 88], ["V3 \u00b7 64 \u2192 1", "52.54", "28.81", "18.64", 1, 1504, 1996]], "7303": [["V2 \u00b7 current", "48.00", "34.29", "17.71", 1, 85, 1997], ["V2 \u00b7 running mean", "48.30", "30.49", "21.21", 0, 113, 2000], ["V3 \u00b7 4", "50.70", "33.05", "16.25", 1, 208, 1904], ["V3 \u00b7 16", "50.69", "33.00", "16.31", 1, 672, 1504], ["V3 \u00b7 80", "55.40", "31.35", "13.25", 1, "\u2014", "\u2014"], ["V3 \u00b7 1 \u2192 64", "50.50", "33.06", "16.44", 1, 56, 1104], ["V3 \u00b7 64 \u2192 1", "48.00", "34.29", "17.71", 1, 1852, 1997]], "7304": [["V2 \u00b7 current", "48.11", "24.53", "27.36", 2, 20, 1953], ["V2 \u00b7 running mean", "48.57", "28.09", "23.34", 0, 478, 2000], ["V3 \u00b7 4", "49.26", "24.75", "25.98", 2, 1740, 1740], ["V3 \u00b7 16", "49.01", "24.66", "26.33", 2, "\u2014", "\u2014"], ["V3 \u00b7 80", "48.76", "24.81", "26.44", 2, "\u2014", "\u2014"], ["V3 \u00b7 1 \u2192 64", "48.74", "24.94", "26.32", 2, 20, 29], ["V3 \u00b7 64 \u2192 1", "48.11", "24.53", "27.36", 2, "\u2014", "\u2014"]], "7305": [["V2 \u00b7 current", "45.05", "24.18", "30.77", 2, 45, 1927], ["V2 \u00b7 running mean", "47.49", "29.23", "23.27", 0, 128, 2000], ["V3 \u00b7 4", "46.90", "24.68", "28.43", 2, "\u2014", "\u2014"], ["V3 \u00b7 16", "48.32", "24.49", "27.20", 2, "\u2014", "\u2014"], ["V3 \u00b7 80", "48.47", "24.60", "26.93", 2, "\u2014", "\u2014"], ["V3 \u00b7 1 \u2192 64", "48.57", "24.62", "26.81", 2, "\u2014", "\u2014"], ["V3 \u00b7 64 \u2192 1", "45.05", "24.18", "30.77", 2, "\u2014", "\u2014"]], "7306": [["V2 \u00b7 current", "50.00", "33.33", "16.67", 0, 10, 2000], ["V2 \u00b7 running mean", "47.10", "32.28", "20.61", 0, 132, 2000], ["V3 \u00b7 4", "49.90", "24.55", "25.55", 2, "\u2014", "\u2014"], ["V3 \u00b7 16", "49.10", "24.64", "26.26", 2, "\u2014", "\u2014"], ["V3 \u00b7 80", "48.73", "24.90", "26.36", 2, "\u2014", "\u2014"], ["V3 \u00b7 1 \u2192 64", "50.10", "33.52", "16.38", 2, 10, 464], ["V3 \u00b7 64 \u2192 1", "50.00", "33.33", "16.67", 0, 1961, 2000]], "7307": [["V2 \u00b7 current", "52.94", "29.41", "17.65", 1, 43, 1988], ["V2 \u00b7 running mean", "48.81", "30.42", "20.77", 0, 555, 2000], ["V3 \u00b7 4", "42.10", "36.43", "21.47", 1, 272, 1468], ["V3 \u00b7 16", "50.60", "33.43", "15.97", 2, 1776, 1776], ["V3 \u00b7 80", "56.24", "34.43", "9.34", 2, "\u2014", "\u2014"], ["V3 \u00b7 1 \u2192 64", "50.39", "33.38", "16.23", 2, "\u2014", "\u2014"], ["V3 \u00b7 64 \u2192 1", "51.77", "32.62", "15.60", 1, 1880, 1985]], "7308": [["V2 \u00b7 current", "48.63", "24.66", "26.71", 2, 17, 1980], ["V2 \u00b7 running mean", "48.00", "31.34", "20.65", 0, 310, 2000], ["V3 \u00b7 4", "48.99", "24.37", "26.64", 2, 1084, 1228], ["V3 \u00b7 16", "48.80", "24.48", "26.72", 2, "\u2014", "\u2014"], ["V3 \u00b7 80", "48.69", "24.72", "26.59", 2, "\u2014", "\u2014"], ["V3 \u00b7 1 \u2192 64", "50.12", "33.26", "16.61", 1, 17, 320], ["V3 \u00b7 64 \u2192 1", "48.63", "24.66", "26.71", 2, "\u2014", "\u2014"]], "7309": [["V2 \u00b7 current", "49.02", "23.53", "27.45", 3, 21, 1985], ["V2 \u00b7 running mean", "48.76", "29.85", "21.38", 0, 270, 2000], ["V3 \u00b7 4", "49.23", "24.29", "26.48", 2, 572, 1052], ["V3 \u00b7 16", "48.79", "24.70", "26.52", 2, "\u2014", "\u2014"], ["V3 \u00b7 80", "48.80", "24.75", "26.44", 2, "\u2014", "\u2014"], ["V3 \u00b7 1 \u2192 64", "48.77", "24.79", "26.44", 2, 21, 21], ["V3 \u00b7 64 \u2192 1", "49.02", "23.53", "27.45", 3, 1965, 1985]], "7310": [["V2 \u00b7 current", "50.00", "33.33", "16.67", 0, 45, 2000], ["V2 \u00b7 running mean", "48.77", "29.15", "22.07", 0, 471, 2000], ["V3 \u00b7 4", "48.21", "25.62", "26.17", 2, "\u2014", "\u2014"], ["V3 \u00b7 16", "48.15", "24.86", "26.99", 2, "\u2014", "\u2014"], ["V3 \u00b7 80", "48.72", "24.92", "26.35", 2, "\u2014", "\u2014"], ["V3 \u00b7 1 \u2192 64", "48.62", "24.91", "26.46", 2, "\u2014", "\u2014"], ["V3 \u00b7 64 \u2192 1", "50.00", "26.67", "23.33", 1, 1963, 1995]]};
+function overlay(){show('fieldLink','fieldPlot','field_'+el('windowSize').value+'_'+menu.value)}
+function paths(){
+  movePlots();
+  overlay();
+  show('pa','path',el('view').value+'_'+menu.value);
+  el('details').innerHTML=details[menu.value].map(row=>'<tr>'+row.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('');
+}
+function step(d){menu.selectedIndex=(menu.selectedIndex+seeds.length+d)%seeds.length;paths()}
+el('prev').onclick=()=>step(-1);el('next').onclick=()=>step(1);
+el('windowSize').onchange=overlay;
+menu.onchange=el('view').onchange=paths;
+el('end').onchange=()=>show('ha','heat','loss_'+el('end').value);
+paths();el('end').onchange();
+</script></html>

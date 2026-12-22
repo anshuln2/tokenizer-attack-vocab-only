@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vocabulary mismatch across four algorithms</title>
+<style>body{font:16px/1.5 system-ui;max-width:1320px;margin:1em auto;padding:0 2%}nav{display:flex;gap:1.5em;flex-wrap:wrap}
+button{cursor:pointer;background:white;border:1px solid #555;border-radius:5px;padding:.4em .85em;font:inherit}
+button[aria-pressed=true]{background:#171717;color:white}img{width:100%;display:block}p{max-width:100ch}</style>
+<nav><div><button data-view="bands_" aria-pressed="true">Seed strips</button>
+<button data-view="" aria-pressed="false">Lines</button></div><div><button data-mode="sampled" aria-pressed="true">Sampled</button>
+<button data-mode="exact" aria-pressed="false">Noiseless</button></div>
+<div><button data-end="2000" aria-pressed="true">All 2,000 fits</button>
+<button data-end="100" aria-pressed="false">First 100 fits</button></div></nav>
+<a id="full" href="../plots/mismatch_bands_sampled_2000.webp?v=4"><img id="chart" src="../plots/mismatch_bands_sampled_2000.webp?v=4"
+alt="Ten seed traces per panel comparing current and averaged mixtures for V0, V0.5, V1 and V2"></a>
+<p>In the strip view, a continuous dark band means a seed kept missing spellings. In the line view, darker strokes show overlapping paths. Both views group three or more missing spellings together. Open the plot at full resolution to inspect brief jumps.</p>
+<p>After each update we check the vocabulary using the full synthetic panel at the current α (left) and the running mean of α (right). V0, V1 and V2 use η = 1. All ten seeds appear in the same order across the strip panels.</p>
+<script>
+const state={view:'bands_',mode:'sampled',end:'2000'};
+for(const b of document.querySelectorAll('button')) b.onclick=()=>{
+ const key=Object.keys(b.dataset)[0];state[key]=b.dataset[key];
+ document.querySelectorAll('[data-'+key+']').forEach(x=>x.setAttribute('aria-pressed',x===b));
+ document.getElementById('full').href=document.getElementById('chart').src='../plots/mismatch_'+state.view+state.mode+'_'+state.end+'.webp?v=4';
+}
+</script></html>

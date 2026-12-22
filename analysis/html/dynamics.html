@@ -1,0 +1,39 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>When does averaging help?</title>
+<style>
+body{max-width:1180px;margin:2em auto;padding:0 2%;font:17px/1.5 system-ui;color:#142e42;background:#f2f6f9}
+h1,h2{line-height:1.2;margin:.5em 0}p{max-width:90ch}button,a{color:#09665c}button{font:inherit;padding:7px 13px;border:1px solid #bed2d9;background:white;border-radius:7px;cursor:pointer;margin:3px}button[aria-pressed=true]{background:#09665c;color:white}section{background:white;border-radius:12px;padding:1.5% 2%;margin:1em 0}img{width:100%;display:block}small{color:#4b6173}a{float:right}
+</style>
+<a href="./">Simplex viewer ↗</a><small>BPE MIXTURE RECOVERY · ARCHIVED RUNS</small>
+<h1>When does averaging help?</h1>
+<nav></nav>
+<section data-name="1 · Trajectories">
+<h2>Averaging smooths the jumps in α</h2>
+<p>Synthetic V1, seed 7304, η = 1. The blue line shows each new estimate. The green line averages all estimates from step 1 onward. The log time axis expands the first few updates.</p>
+<img src="../plots/shares.webp" alt="Three source shares over 2000 updates">
+<p>Late updates still fluctuate around the target. The running average moves less because each new estimate has weight 1/t. That smoothness alone cannot establish accuracy.</p></section>
+<section data-name="2 · Learning rate">
+<h2>A smaller step slows the escape from the starting mixture</h2>
+<p>Synthetic · 24 merges · 2,000 updates. Each line averages errors across ten seeds. The green line is the only time-averaged estimator in this plot.</p>
+<img src="../plots/rates.webp" alt="Current error at three learning rates versus running average error at rate one">
+<p>For V1 at η = 0.01, current error falls from 14.44 pp at step 100 to 4.11 pp at step 2,000. Averaging that slow start gives 7.00 pp. At η = 1, averaging improves the final result from 3.97 to <b>1.39 pp</b>.</p>
+<p>Longer runs could show whether η = 0.01 catches up. A separate experiment could start at η = 1 and lower it over time. Changing η affects future samples, so smoothing an existing path cannot test that schedule.</p></section>
+<section data-name="3 · Early stopping">
+<h2>Small jumps can coexist with large errors</h2>
+<p>Each dot is one synthetic seed. A jump is the mean absolute change across the three shares between consecutive updates. The horizontal axis uses a log scale.</p>
+<img src="../plots/jumps.webp" alt="Final error against mean movement over the last 50 steps">
+<p>At η = 0.001, V1 moves only about 0.002 pp per step over the last 50 steps, yet its final error averages 12.28 pp. The update rule multiplies each proposed change by η. A single jump threshold across learning rates could stop slow runs too early.</p>
+<p>One candidate to test is a minimum budget followed by a check for sustained agreement between successive window averages. Validate it on held-out seeds against fixed budgets.</p></section>
+<section data-name="4 · Update budget">
+<h2>The value of another 100 updates depends on the setting</h2>
+<p>RedPajama · 128 merges · η = 1. Panel sizes count target excerpts. Each curve shows the error of the running average across ten seeds.</p>
+<img src="../plots/budgets.webp" alt="Running average error for three RedPajama settings through 200 updates">
+<p>From step 100 to 200, V2 improves from 2.72 to 1.46 pp on independent 1,000, while copied 1,000 worsens from 1.95 to 2.30 pp.</p>
+<p>All three panels have 384 vocabulary entries. To test whether larger vocabularies need more updates, vary the merge budget on the same corpus and seeds, then compare steps to a common sustained error threshold.</p></section>
+<small>Error is mean absolute deviation from (50%, 30%, 20%) in percentage points (pp), computed per seed before aggregation. Seeds share the same data within each setting.</small>
+<script>
+const pages=[...document.querySelectorAll('section')];
+const tabs=pages.map((p,i)=>{const b=document.createElement('button');b.textContent=p.dataset.name;b.onclick=()=>show(i);document.querySelector('nav').append(b);return b});
+function show(i){pages.forEach((p,j)=>{p.hidden=i!==j;tabs[j].setAttribute('aria-pressed',i===j)});history.replaceState(null,'','#'+(i+1))}
+show([1,2,3,4].includes(+location.hash.slice(1))?+location.hash.slice(1)-1:0)
+</script></html>

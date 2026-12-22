@@ -1,0 +1,13 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>V1 vocabulary mismatch</title>
+<style>body{font:17px/1.5 system-ui;max-width:1250px;margin:2% auto;padding:0 3%}img{width:100%}p{max-width:90ch}
+button{font:inherit;border:1px solid #333;border-radius:5px;background:white;padding:.3em .7em;cursor:pointer}
+button[aria-pressed=true]{color:white;background:#191919}</style>
+<button aria-pressed="true" data-end="2000">All 2,000 fits</button>
+<button aria-pressed="false" data-end="100">First 100 fits</button>
+<a href="../plots/v1_lines_2000.webp?v=3" id="full"><img src="../plots/v1_lines_2000.webp?v=3" id="chart" alt="Mismatch by fit for ten V1 seeds. Running averages reach zero while individual estimates continue fluctuating."></a>
+<p>Triangles mark fits where at least one seed exceeded 3 missing spellings. Zero means that all 24 target spellings were recovered. At every fit we retrain with full panel weights at the current mixture (top) and the running mean of the mixtures (bottom). Darker strokes indicate overlapping paths. The lines connect consecutive observations without smoothing.</p>
+<script>for(const b of document.querySelectorAll('button'))b.onclick=()=>{
+ document.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+ document.getElementById('full').href=document.getElementById('chart').src='../plots/v1_lines_'+b.dataset.end+'.webp?v=3';
+}</script></html>

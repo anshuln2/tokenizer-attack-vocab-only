@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>When should we average LP solutions?</title>
+<style>
+*{box-sizing:border-box}body{color:#163349;background:#fbfcfc;margin:0 auto;padding:3vw 4vw 6em;max-width:1250px;font:17px/1.62 system-ui}
+h1,h2,h3{line-height:1.16;letter-spacing:-.03em}h1{max-width:23ch;font-size:clamp(2.1rem,5vw,3.75rem);margin:.4em 0}
+h2{margin-top:2em;font-size:1.65em;border-top:1px solid #b8cbcc;padding-top:.8em}
+p,li,aside{max-width:84ch}a,b,strong,small{color:#00645f}a{text-underline-offset:3px}
+.lead{font:1.34em/1.5 Georgia,serif;max-width:72ch}
+aside{border-left:4px solid #007a72;background:#e8f4f3;padding:1em 1.25em;margin:1.5em 0}
+nav{display:flex;flex-wrap:wrap;gap:1em;font-size:.95em}figure{margin:2rem 0}img{width:100%;display:block}
+figcaption{color:#3e596d;margin:.65em 0;max-width:97ch;font-size:.92em}
+table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:.94em;font-variant-numeric:tabular-nums}
+td,th{padding:.55em .85em;text-align:right;border-bottom:1px solid #cfdde0}
+td:first-child,th:first-child{text-align:left}th{background:#e7eff2}tr:first-child td{background:#e6f5ef}
+.scroll{overflow:auto}li{margin:.85em 0}summary{cursor:pointer;font-weight:bold}details{margin:1em 0}
+@media print{body{font-size:11pt;background:white}nav{display:none}figure,table,aside{break-inside:avoid}h2,h3{break-after:avoid}}
+</style>
+<small>RESEARCH NOTE &nbsp; / &nbsp; 22 DECEMBER 2026 &nbsp; / &nbsp; SYNTHETIC BPE</small>
+<h1>When should we average LP solutions?</h1>
+<p class="lead">Across ten synthetic runs, V2 recovered the target vocabulary from the average of its trajectory every time. On nine runs, we could remove every correct mixture from the average and still recover the vocabulary. Averaging several LP solutions before each move produced a different result.</p>
+<nav><a href="#design">Two averages</a><a href="#budget">Equal budgets</a><a href="#remove">Removing hits</a><a href="#field">The field puzzle</a><a href="#next">Open questions</a></nav>
+<h2 id="design">What changes when we average before moving?</h2>
+<p>We observe a vocabulary and try to infer a mixture of Garden, Sailing and Weather notes that could have produced it. The original mixture was 50/30/20. Any mixture that recovers all 24 learned spellings under deterministic full-panel BPE is a solution. We count how many target spellings are missing. The white contour in our plots approximates the set of solutions.</p>
+<p>V2 starts at a mixture α, draws a corpus of 900 notes, learns a BPE merge order and solves a linear program to propose a new mixture. Call that random proposal T(α,D), where D is the document draw. We use the full step, η = 1.</p>
+<ul>
+<li><b>V2 with a running average.</b> Move to the proposal. Record the arithmetic mean of all post-update mixtures as a second estimate. This mean never affects the next draw.</li>
+<li><b>V3 with a batch of K.</b> Hold α fixed. Repeat the same V2 procedure on K independent corpora. Move to the mean of the K proposals. Future draws now depend on this mean.</li>
+</ul>
+<p>At a fixed α, averaging K independent proposals divides the covariance of the next estimate by K. Its expected value stays the same. What happens after that first move is the harder question. In V3, changing the variability of one step changes which mixtures the algorithm will visit next.</p>
+<details><summary>How this relates to the stochastic gradient analogy</summary>
+<p>Let F(α) = E[T(α,D) | α]. The expected movement is F(α) − α. A full-panel BPE fit uses expected frequencies at the input. Greedy merges and the LP make the output nonlinear in those frequencies. The resulting full-panel proposal can differ from F(α). Similarly, the expected second iterate of a sampled chain is E[F(α₁)], which can differ from F(E[α₁]).</p>
+<p>Even an accurate estimate of F does not tell us the gradient of expected vocabulary mismatch. These are separate quantities. The <a href="averaging_notes.html#winning">discussion notes</a> work through the merge example and the V1 fixed point.</p></details>
+
+<h2 id="budget">The same 2,000 proposals, spent six ways</h2>
+<p>Each schedule uses the same ten starts and document draw streams. We record whether a run ever enters the solution region, whether it finishes inside, and how often its current estimate matches during the final 500 proposal budgets. A batch changes the current estimate only when complete.</p>
+<div class="scroll"><table><thead><tr><th>Schedule</th><th>Moves</th><th>Ever hit / 10</th><th>Final / 10</th><th>Last 500 inside</th><th>Mean of all proposals / 10</th></tr></thead>
+<tbody>
+<tr><td>V2 · K = 1</td><td>2,000</td><td>10</td><td>2</td><td>22.1%</td><td>10</td></tr>
+<tr><td>V3 · K = 4</td><td>500</td><td>7</td><td>1</td><td>4.3%</td><td>1</td></tr>
+<tr><td>V3 · K = 16</td><td>125</td><td>3</td><td>0</td><td>1.6%</td><td>0</td></tr>
+<tr><td>V3 · K = 80</td><td>25</td><td>0</td><td>0</td><td>0.0%</td><td>0</td></tr>
+<tr><td>V3 · 1 → 64</td><td>125</td><td>7</td><td>0</td><td>0.0%</td><td>0</td></tr>
+<tr><td>V3 · 64 → 1</td><td>125</td><td>7</td><td>1</td><td>2.3%</td><td>0</td></tr>
+</tbody></table></div>
+<p><b>Does giving V3 the same final averaging rule help?</b> The last column averages every individual LP proposal from each run, giving all 2,000 proposals equal weight. For a variable schedule this weights each completed mixture by its batch size. We computed this after the runs. It uses no additional LP solves. With K = 16 or 80, all ten of these averages still miss at least one spelling.</p>
+<p>This comparison matters because all six rows contribute exactly the same number of proposals to the last column. Their input mixtures differ. The results suggest that where V2 travels contributes to the success of its average.</p>
+<figure><a href="v3.html#visits"><img src="../plots/v3/loss_2000.webp" alt="V2 running averages stay inside throughout the last 500 proposals. Large batches spend most of that interval outside."></a>
+<figcaption><b>Figure 1.</b> Each group contains ten seeds in the same order. Pale blue indicates an exact match. The second group tracks the cumulative average of the first group. It is inside for all 5,000 seed-by-budget observations in the final 500 proposals. These observations are correlated.</figcaption></figure>
+<p><b>Does V3 simply make too few moves?</b> After the first 25 moves, six V2 seeds had already hit at least once. No fixed-80 seed hit in 25 moves. After 125 moves, all ten V2 seeds had hit, compared with three fixed-16 seeds. These comparisons hold the number of moves fixed and give V3 more proposals. They show the gap in early entry persists at equal move counts. They do not establish what a much longer V3 chain would do.</p>
+<p><b>When do the hits occur?</b> Increasing and decreasing schedules use the same 125 batches in reverse order. Both reached seven seeds. On the increasing schedule all seven first hits occurred by proposal 56. On the decreasing schedule all seven came after proposal 1,500. The <a href="v3.html#paths">individual trajectories</a> show how a run can find a solution and later settle outside it.</p>
+
+<h2 id="remove">What if we remove every successful iterate?</h2>
+<p>One possible explanation for V2’s success is that enough good estimates pull the average into the white region. We can check whether those estimates are necessary in the final average. For each completed trajectory we removed every mixture whose full-panel vocabulary matched, averaged the remaining mixtures, then trained full-panel BPE at that new mean.</p>
+<div class="scroll"><table><thead><tr><th>Method</th><th>Individual hits / 20,000</th><th>All steps averaged</th><th>Only misses averaged</th><th>Only hits averaged</th></tr></thead>
+<tbody><tr><td>V2</td><td>4,719</td><td>10/10</td><td>9/10</td><td>10/10</td></tr>
+<tr><td>V1</td><td>5,534</td><td>10/10</td><td>10/10</td><td>10/10</td></tr>
+<tr><td>V0</td><td>1,546</td><td>4/10</td><td>2/10</td><td>10/10</td></tr></tbody></table></div>
+<figure><a href="../plots/averaging/misses.webp"><img src="../plots/averaging/misses.webp" alt="V2 mixtures with vocabulary errors surround the white contour. Their mean recovers all spellings for every seed except 7304."></a>
+<figcaption><b>Figure 2.</b> Gold points are V2 iterates that missed at least one spelling. Each diamond averages only those points. The plus averages the entire trajectory. Repeated visits count each time, even when their markers overlap.</figcaption></figure>
+<p>Seed 7301 produced 1,473 misses. Their mean, 49.12/29.34/21.55, recovered every spelling. For seed 7304 the mean of 1,575 misses, 48.90/27.52/23.58, still missed one. Including the 425 successful steps moved the mean to 48.57/28.09/23.34 and recovered the vocabulary.</p>
+<aside><b>The distinction is between visiting a solution and including it in the reported average.</b> On nine V2 paths the final calculation could discard every correct estimate. Those visits still influenced subsequent states. The experiment leaves open whether the chain needs to pass through the region to reach the right balance of errors.</aside>
+<p>History matters as well. Averaging just the final 500 raw V2 steps recovered the vocabulary on eight seeds. Restricting that window to misses recovered it on seven. This differs from observing the cumulative running average during the last 500 steps, which includes the earlier history.</p>
+
+<h2 id="field">How could the one-step field look so promising?</h2>
+<p>At all 16 coarse grid points missing one or two spellings, the estimated mean V2 proposal landed closer to the white contour. Twelve of those improvements had pointwise 95% bootstrap intervals entirely above zero. Only three proposals actually reduced the number of missing spellings. The <a href="lp_mean.html#direction">original comparison</a> measured a single step from a sparse set of inputs.</p>
+<figure><a href="v3.html#summary"><img loading="lazy" src="../plots/v3/endpoints.webp" alt="Seven fixed-80 runs end near a mixture just beyond the white boundary."></a>
+<figcaption><b>Figure 3.</b> Seven fixed-80 endpoints cluster near 48.7/24.8/26.5. This location lies between points on the original 5 pp grid. A cluster after 25 moves does not establish an attracting fixed point.</figcaption></figure>
+<p>The <a href="lp_dense.html">full 1 pp field</a> covers 5,151 mixtures, including edges and corners. It includes 455 mixtures missing one or two spellings. The header shows how much of the sampled field has been published. We reserve conclusions about the finer field until all 128 draws per point have been checked.</p>
+
+<h2 id="next">What would explain the balance of errors?</h2>
+<p>For any recorded trajectory, its average is the sum of the mean mixture in each visited region weighted by the fraction of steps spent there. This identity suggests a way to separate two explanations. Sampling might change the mean step near a particular boundary. It could also help the process move between regions where the local averages each give the wrong vocabulary.</p>
+<ol>
+<li><b>Map the local drift.</b> Near the fixed-80 cluster, check the direction on all sides and estimate uncertainty. Probe the actual endpoint mixtures separately if the direction changes within one grid cell.</li>
+<li><b>Measure what the trajectory visits.</b> Group states by inferred vocabulary. Record how long the chain stays in each group, where it moves next and the mean mixture within each group. Check whether the same groups balance across seeds.</li>
+<li><b>Test the proposed explanation.</b> Estimate group means on one set of runs. Use the visit fractions from held-out runs to predict their averages and score the predicted vocabularies. Repeat on other synthetic targets before choosing an averaging rule.</li>
+</ol>
+<h3>Scope and reproducibility</h3>
+<p>These are descriptive results from ten paired starts on one synthetic target. All counts use deterministic full-panel verification with shares rounded to a million units. Removing hits uses information available to the evaluator and serves only as a retrospective check. A repeated replay order may reuse a cached LP solution, with one budget unit charged per proposal.</p>
+<p><a href="averaging_checks.csv" download>Download the per-seed checks</a> · <a href="../scripts/averaging_evidence.py">Analysis code</a> · <a href="averaging_notes.html">Discussion notes</a> · <a href="v3.html#design">Batch schedules</a></p>
+</html>

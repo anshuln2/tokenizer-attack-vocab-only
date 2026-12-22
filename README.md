@@ -1,5 +1,7 @@
 # Recovering a BPE training mixture
 
+**[Explore the interactive analysis](analysis/README.md)** for simplex trajectories, merge replay, sampling, averaging, and direct vocabulary search. The report includes precomputed results for all ten seeds.
+
 **[Open the executed notebook](notebooks/replay.ipynb)** to inspect both experiments, including the fitted rules, seed-level comparisons, LP1 benchmarks and six figures. The embedded outputs can be read without running any code.
 
 A target tokenizer is trained on a known three-source mixture. LP1 sees the target merge order. V0, V1 and V2 see the resulting spellings and three labeled reference panels. Every method recovers a three-dimensional vector of byte shares.

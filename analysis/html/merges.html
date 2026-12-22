@@ -1,0 +1,135 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Inside a synthetic BPE update</title>
+<style>
+body{max-width:1100px;margin:auto;padding:2%;font:16px/1.5 system-ui;background:#f2f6f9;color:#18354a}
+h1,h2,p{margin:8px 0}small{color:#47627a}section{background:white;padding:16px;border-radius:12px;margin:14px 0}
+button,input{font:inherit;accent-color:#12645c}button{background:#146961;color:white;border:0;border-radius:6px;padding:4px 12px;cursor:pointer}input[type=range]{width:100%}
+canvas{width:100%;height:430px;cursor:crosshair}table{width:100%;border-collapse:collapse;text-align:left}td,th{border-bottom:1px solid #e2e8ef;padding:5px}td{font-family:monospace}th{position:sticky;top:0;background:white}
+.new{color:#b84213;background:#fff2e6}.exact{color:#086152;background:#dcf5ee}b{color:#05665d}a{float:right;color:#12645c}
+select{font:inherit;padding:4px;margin-right:10px}tr.selected{background:#dcf5ee}#compare td{font-family:inherit;font-variant-numeric:tabular-nums}
+</style>
+<a href="index.html#setting=2&seed=7304">Simplex viewer ↗</a>
+<small>ORIGINAL SYNTHETIC RUN · SEED 7304 · 2,000 UPDATES</small>
+<h1>How do the 24 merges change?</h1>
+<label>Method <select id="method"><option>V1</option><option>V2</option></select></label>
+<label>η <select id="eta"><option>1</option><option>0.01</option><option>0.001</option></select></label>
+<span id="explain"></span>
+<section>
+<h2>Average change per step</h2>
+<small>Across 1,999 transitions. Each count is out of 24. The α jump is the mean absolute change across sources in percentage points. Final error uses the last estimate. Click a run to keep the same update.</small>
+<table><thead><tr><th>Run</th><th>Ranks changed</th><th>New spellings</th><th>New pairs</th><th>α jump (pp)</th><th>Final MAE (pp)</th></tr></thead><tbody id="compare"></tbody></table>
+</section>
+<p id="summary"></p>
+<p>The previous mixture sets the counts for 900 notes. Each method trains its own native BPE list from the same random draws using its own counts. Both reverse LP comparisons when the scheduled product is absent from the target vocabulary and the rival product is present.</p>
+<section>
+<p>Both set plots count replacements since the previous update, ignoring rank. A new spelling counts once. A new pair counts once even if its output spelling already existed. Both sets have 24 entries.</p>
+<small>Each dot is one update. The solid line averages the last 50 observations for display only. Click the chart or drag the slider.</small>
+<canvas id="chart"></canvas>
+<input type="range" id="step" min="1" max="2000" value="2" aria-label="Update">
+<button id="back">←</button> Update <input type="number" id="num" min="1" max="2000" value="2"> <button id="next">→</button>
+<p id="detail">Loading archived data…</p>
+</section>
+<section>
+<h2>Changes since the previous step</h2>
+<button id="different">Next step with more rule than spelling changes →</button>
+<p id="changes"></p><p id="pairs"></p><p id="split"></p><p id="missing"></p>
+<small>Green cells match the target pair at that rank. Orange marks spellings absent from the target. The 22 base symbols are excluded. Each rule shows left + right → product.</small>
+<table><thead><tr><th>Rank</th><th>True target</th><th id="native">Native</th><th id="prev"></th><th id="current"></th></tr></thead><tbody id="rules"></tbody></table>
+</section>
+<script>
+const el=id=>document.getElementById(id);
+async function run(){
+const traces=await Promise.all(['original_7304.json','original_7304_v2.json',...['0.01','0.001'].flatMap(rate=>['v1','v2'].map(m=>'original_7304_'+m+'_'+rate+'.json'))].map(async file=>(await fetch(file)).json()));
+function metrics({rows,pairs,target}){
+const word=id=>pairs[id].join(''), vocab=r=>new Set(r.map(word)), diff=(a,b)=>[...a].filter(w=>!b.has(w));
+const gold=vocab(target), matches=(a,b)=>a.filter((id,i)=>id===b[i]).length;
+return rows.map((r,i)=>[r.a.reduce((s,x,k)=>s+Math.abs(x-[.5,.3,.2][k]),0)*100/3,
+ diff(gold,vocab(r.n)).length,i?24-matches(r.r,rows[i-1].r):null,
+ i?diff(vocab(r.n),vocab(rows[i-1].n)).length:null,
+ i?diff(new Set(r.r),new Set(rows[i-1].r)).length:null]);
+}
+for(const trace of traces){
+  trace.series=metrics(trace);
+  const changes=trace.series.slice(1);
+  const means=[2,3,4].map(k=>(changes.reduce((a,r)=>a+r[k],0)/changes.length).toFixed(2));
+  const jump=changes.reduce((sum,_,i)=>sum+trace.rows[i].a.reduce((d,x,k)=>d+Math.abs(x-trace.rows[i+1].a[k]),0),0)*100/(3*changes.length);
+  const tr=document.createElement('tr');
+  tr.innerHTML='<td><button>'+trace.method+' · η = '+trace.eta+'</button></td>'+[...means,jump.toFixed(4),changes.at(-1)[0].toFixed(2)].map(x=>'<td>'+x+'</td>').join('');
+  tr.onclick=()=>{el('method').value=trace.method;el('eta').value=trace.eta;select(+el('step').value)};
+  el('compare').append(tr);
+  trace.tr=tr;
+}
+const limits=[0,24,24,6,6];
+for(const {series} of traces)for(const row of series)
+  for(const k of [0,3,4])limits[k]=Math.max(limits[k],Math.ceil(row[k]));
+const params=new URLSearchParams(location.hash.slice(1));
+el('method').value=params.get('method')==='V2'?'V2':'V1';
+el('eta').value=['0.01','0.001'].includes(params.get('eta'))?params.get('eta'):'1';
+el('eta').onchange=el('method').onchange=()=>select(+el('step').value);
+select(+params.get('step')||2);
+function select(update){
+const method=el('method').value;
+const eta=+el('eta').value;
+const trace=traces.find(t=>t.method===method&&t.eta===eta);
+for(const t of traces)t.tr.className=t===trace?'selected':'';
+const {rows,pairs,target,start}=trace;
+const reorder=method==='V1';
+el('native').hidden=!reorder;
+el('prev').textContent='Previous '+method;
+el('current').textContent='Current '+method+(reorder?'':' (native)');
+el('explain').textContent=reorder?'V1 prioritizes observed rules while respecting dependencies.':'V2 uses native BPE order directly.';
+
+const series=trace.series;
+const word=id=>pairs[id].join(''), vocab=r=>new Set(r.map(word)), diff=(a,b)=>[...a].filter(w=>!b.has(w));
+const gold=vocab(target), matches=(a,b)=>a.filter((id,i)=>id===b[i]).length;
+const transitions=series.slice(1), stable=transitions.filter(r=>r[3]===0);
+const mean=k=>(transitions.reduce((s,r)=>s+r[k],0)/transitions.length).toFixed(2);
+el('summary').textContent=method+' kept the same vocabulary in '+stable.length+' of 1,999 transitions. Order changed in '+stable.filter(r=>r[2]>0).length+' of those. Per step, '+mean(2)+' ranks changed, '+mean(4)+' new merge pairs appeared and '+mean(3)+' new spellings entered on average.';
+const width=1000,canvas=el('chart'),ctx=canvas.getContext('2d');
+canvas.width=2000;canvas.height=860;ctx.scale(2,2);
+const X=i=>190+i*790/1999;
+function draw(idx){
+ctx.clearRect(0,0,width,430);ctx.font='14px system-ui';
+['α error (pp)','Missing target tokens',method+' ranks changed','New spellings','New merge pairs'].forEach((label,k)=>{
+const base=75+80*k, max=limits[k];
+const Y=y=>base-y*62/max;
+ctx.fillStyle='#18354a';ctx.fillText(label,0,base-40);const val=series[idx][k];
+ctx.fillText(val==null?'—':val.toFixed(k?0:2),0,base-15);
+ctx.fillText(max,164,base-53);ctx.fillText('0',170,base);
+ctx.fillStyle='#e6edf2';ctx.fillRect(190,base,790,1);
+ctx.fillStyle=['#1666a643','#b4530945','#04705f46','#81459455','#bc3b6155'][k];
+ctx.strokeStyle=['#1666a6','#b45309','#04705f','#814594','#bc3b61'][k];ctx.lineWidth=1.7;ctx.beginPath();
+let sum=0;
+series.forEach((r,i)=>{if(r[k]==null)return;sum+=r[k];if(i>=50)sum-=series[i-50][k];
+ctx.fillRect(X(i)-1,Y(r[k])-1,2,2);ctx.lineTo(X(i),Y(sum/Math.min(50,i+1-(k>=2?1:0))))});ctx.stroke();
+});
+ctx.fillStyle='#18354a';ctx.fillRect(X(idx),5,1.5,395);
+for(const n of [1,500,1000,1500,2000])ctx.fillText(n,X(n-1)-14,420);
+}
+function show(n){
+n=Math.max(1,Math.min(rows.length,Math.round(n)||1));el('num').value=el('step').value=n;
+const r=rows[n-1],p=rows[n-2],v=vocab(r.n),fmt=a=>a.map(x=>(x*100).toFixed(2)+'%').join(' / ');
+history.replaceState(null,'','#method='+method+'&eta='+eta+'&step='+n);
+draw(n-1);
+el('detail').textContent='Garden / Sailing / Weather · '+fmt(p?p.a:start)+' → '+r.c.join(' / ')+' notes → '+fmt(r.a);
+const list=a=>a.join(', ')||'none';
+el('changes').textContent=p?'Entered: '+list(diff(v,vocab(p.n)))+' · Dropped: '+list(diff(vocab(p.n),v))+' · '+method+' ranks changed: '+(24-matches(r.r,p.r))+'/24':'Initial sample';
+const rule=u=>pairs[u].join(' + ')+' → '+word(u);
+const entered=p?diff(new Set(r.r),new Set(p.r)):[];
+const dropped=p?diff(new Set(p.r),new Set(r.r)):[];
+el('pairs').textContent=p?'New rules: '+list(entered.map(rule))+' · Removed rules: '+list(dropped.map(rule)):'';
+el('split').textContent=entered.flatMap(u=>dropped.filter(w=>word(w)===word(u)).map(w=>'Same spelling, different split: '+word(u)+' from '+pairs[w].join(' + ')+' to '+pairs[u].join(' + '))).join(' · ');
+el('missing').textContent='Missing target spellings: '+list(diff(gold,v))+' · Exact target ranks: native '+matches(r.n,target)+'/24'+(reorder?', V1 '+matches(r.r,target)+'/24':'');
+el('rules').innerHTML=target.map((id,k)=>'<tr><td>'+(k+1)+'</td>'+[target,...(reorder?[r.n]:[]),p?.r,r.r].map((a,j)=>{if(!a)return '<td>—</td>';const u=a[k];return '<td class="'+(!j?'':id===u?'exact':gold.has(word(u))?'':'new')+'">'+pairs[u].join(' + ')+' → '+word(u)+'</td>'}).join('')+'</tr>').join('');
+}
+el('different').onclick=()=>{
+  const changed=series.flatMap((r,i)=>r[4]>r[3]?[i+1]:[]);
+  show(changed.find(n=>n>+el('step').value)??changed[0]);
+};
+el('step').oninput=e=>show(+e.target.value);el('num').onchange=e=>show(+e.target.value);
+el('back').onclick=()=>show(+el('step').value-1);el('next').onclick=()=>show(+el('step').value+1);
+canvas.onclick=e=>show(1+(e.offsetX/canvas.clientWidth*width-190)*1999/790);show(update);
+}
+}
+run().catch(e=>el('detail').textContent=e.message);
+</script></html>

@@ -1,0 +1,66 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Annealing and mixture recovery</title>
+<style>
+body{font:17px/1.5 system-ui;color:#18384a;background:#f2f6f8;margin:2em auto;max-width:1120px;padding:0 2%}section{background:white;padding:18px;border-radius:14px;margin:1em 0;overflow:auto}
+h1,h2,p{margin:.5em 0;line-height:1.35}p{max-width:93ch}a,b{color:#007268}a{float:right}img{width:100%}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;text-align:right}td,th{padding:8px;border-bottom:1px solid #dbe3e8}td:first-child,th:first-child{text-align:left}tr.exp{background:#e5f5f1}
+button{font:inherit;padding:4px 9px;color:#08695e;background:white;border:1px solid #bed5d3;border-radius:6px;margin:3px;cursor:pointer}button[aria-pressed=true]{color:white;background:#08695e}small{color:#425c71}
+</style>
+<a href="dynamics.html">Original learning rates ↗</a><small>SYNTHETIC · 24 MERGES · 10 MATCHED SEEDS · 10,000 UPDATES</small>
+<h1>Annealing reduces jumps without improving late accuracy</h1>
+<p>Across ten seeds, exponential decay reduced mean movement by about ninefold versus fixed η = 1 over the final 1,000 updates. Fixed η = 1 had the lowest mean error in that window for V0, V1 and V2.</p>
+<section id="simplex">
+<h2>Mixture trajectories</h2>
+<nav id="rates" aria-label="Learning rate"></nav>
+<nav id="starts" aria-label="Seed"></nav>
+<img id="triangle" alt="Mixture trajectories">
+<small>Top row shows individual estimates. Bottom row shows their running average from step 1 onward. The red star marks the target. Colors follow update number on a logarithmic scale.</small>
+</section>
+<section><h2>How error and movement evolve</h2>
+<img src="../plots/annealing.webp" alt="Mean current error and step size in each 100-update block for the three methods">
+<small>Each point summarizes ten seeds and 100 updates. Errors are computed on each raw estimate before aggregation. The first jump block begins at step 2. The curves always show all ten seeds.</small></section>
+<section><h2>Compare the same starts</h2><nav id="buttons"></nav>
+<table><thead><tr><th>Schedule</th><th>Method</th><th>Last MAE</th><th>Late MAE</th><th>Late jump</th><th>MAE of time average</th></tr></thead><tbody id="metrics"></tbody></table>
+<p>All values are percentage points. <b>Last</b> uses update 10,000 alone. <b>Late</b> averages the errors or jumps at updates 9,001–10,000. A jump is the mean absolute change across the three source shares.</p>
+<p>The final column is a separate benchmark. It averages each seed’s 10,000 estimates before measuring error. No schedule feeds that average back into training.</p></section>
+<section><h2>What the comparison tests</h2>
+<p>Each seed shares its starting mixture and random document indices across methods and schedules. Each arm sets its own source counts from its previous estimate. The exponential schedule uses η(t) = 0.1<sup>(t−1)/9999</sup>. The target is 50% Garden, 30% Sailing and 20% Weather.</p>
+<p>Fixed η = 0.1 had the lowest final-step mean error for each method. For V2 it edged out annealing by just 0.016 percentage points. The ranking changes when evaluated over the full late window. All seeds share one target and reference dataset.</p></section>
+<script>
+const options=new URLSearchParams(location.hash.slice(1));
+const schedules={exponential:'Exponential 1 → 0.1',constant_1:'Fixed η = 1','constant_0.1':'Fixed η = 0.1'};
+let rate=Object.keys(schedules).includes(options.get('rate'))?options.get('rate'):'exponential';
+let seed=Number(options.get('seed'));
+if(!Number.isInteger(seed)||seed<7301||seed>7310)seed=7304;
+function control(id,text,choose,active){
+ const b=document.createElement('button');
+ b.textContent=text;b.onclick=()=>{choose();display()};
+ document.getElementById(id).append(b);
+ return ()=>b.setAttribute('aria-pressed',active());
+}
+const controls=Object.entries(schedules).map(([key,label])=>control('rates',label,()=>rate=key,()=>rate===key));
+for(let i=7301;i<=7310;i++)controls.push(control('starts',i,()=>seed=i,()=>seed===i));
+function display(){
+ controls.forEach(refresh=>refresh());
+ const img=document.getElementById('triangle');
+ img.alt=schedules[rate]+' · seed '+seed+' · V0, V1 and V2';
+ img.src='../plots/anneal_'+rate+'_'+seed+'.webp';
+ history.replaceState(null,'','#simplex&rate='+rate+'&seed='+seed);
+}
+display();
+if(location.hash.startsWith('#simplex&')&&options.has('simplex'))document.getElementById('simplex').scrollIntoView();
+fetch('annealing.json').then(r=>r.json()).then(scores=>{
+const names=['Fixed 1','Fixed 0.1','Exponential'],buttons=[];
+function select(k){
+ let rows='';
+ for(let m=0;m<3;m++)names.forEach((label,b)=>{
+ const data=scores[b][m],values=k<0?data[0].map((_,j)=>data.reduce((s,r)=>s+r[j],0)/data.length):data[k];
+ rows+='<tr class="'+(b===2?'exp':'')+'"><td>'+label+'</td><td>V'+m+'</td>'+values.map(v=>'<td>'+v.toFixed(3)+'</td>').join('')+'</tr>';
+ });
+ document.getElementById('metrics').innerHTML=rows;
+ buttons.forEach((b,i)=>b.setAttribute('aria-pressed',i===k+1));
+}
+for(let k=-1;k<10;k++){const b=document.createElement('button');b.textContent=k<0?'All seeds':7301+k;b.onclick=()=>select(k);buttons.push(b);document.getElementById('buttons').append(b)}
+select(-1);
+});
+</script></html>

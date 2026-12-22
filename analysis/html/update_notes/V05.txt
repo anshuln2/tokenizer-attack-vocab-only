@@ -1,0 +1,101 @@
+# V0.5 paired vocabulary search
+
+V0.5 only sees how many target spellings are absent from each candidate vocabulary.
+It samples a uniform random direction on the equilateral simplex, probes both sides
+of the current estimate and moves toward the side with fewer missing spellings.
+Ties leave the estimate unchanged. The radius falls linearly from 6 to 2 percentage
+points and the step from 4 to 0.5 over the entire run. Both probes and updates are
+projected onto the simplex. Each pair shares document randomness. Directions and
+sampling seeds come from independent random streams.
+
+## Reproduce the five comparisons
+
+Use the shared environment in AGENTS.md inside a compute allocation. The benchmark
+reads the archived trajectories in reference/ and the synthetic comparison from
+`python -m bpe_replay.no_sampling`. Reuse the existing comparison if available.
+The sample cache must use split seed 18471 with capacity 5,000.
+
+```bash
+python -m bpe_replay.zo_benchmark --workers 1 --samples ../simulation_replay/.cache/samples-18471-5000
+python outputs/analysis/scripts/plot_v05.py
+```
+
+The runner skips completed settings under outputs/v05/. Use a different --out
+directory for a fresh comparison. The report generator reads outputs/v05/ and
+uses outputs/analysis/html/vocab_overlap.csv to draw the white contour.
+
+## Reading results
+
+- All methods share the ten initial mixtures. V0.5 uses two fits per update.
+  V0, V1 and V2 use one fit and one LP solve at η = 1. Fit counts exclude offline
+  evaluation. They measure training calls, not elapsed time.
+- Synthetic uses 24 merges and 2,000 fits, either with deterministic weights
+  or with 900 sampled notes. Verification uses the full panel after rounding
+  candidate shares to a million units. The plotted 1 pp contour is illustrative.
+- RedPajama uses 128 merges and 200 fits on copied 1,000 and independent
+  1,000 and 5,000 settings. Each checkpoint is evaluated on three fresh draws
+  paired across methods and estimators. At odd budgets only complete pairs
+  contribute to the estimate. Probe minima include all queries so far.
+- Each archive stores the complete V0.5 path, both probes and their losses.
+  Estimates, running averages, and missing counts use axes method, seed, budget,
+  followed by source for mixtures. Synthetic first-hit times count optimization
+  fits starting from the first update or probe. A value of −1 means no hit.
+  A first hit is an offline diagnostic. The search continues to its full budget.
+
+## Trajectory analysis
+
+Run the following from the worktree root after generating the benchmark and the original analysis reports.
+The offline checks require the original synthetic and RedPajama mismatch grids under
+`outputs/analysis/html/`. The independent 1,000 grid uses the same 2 pp spacing
+as the other RedPajama panels. The trace generator uses four processes. Run it
+inside an allocation with at least four CPUs and one numerical thread per process.
+
+```bash
+python -m outputs.analysis.scripts.zo_trace
+python -m outputs.analysis.scripts.zo_dynamics
+python -m outputs.analysis.scripts.zo_visits
+python -m outputs.analysis.scripts.zo_selection
+python -m outputs.analysis.scripts.zo_field
+python -m outputs.analysis.scripts.zo_overlay
+python -m outputs.analysis.scripts.zo_report
+```
+
+The final command updates the V0.5 and December reports in place. Run it again
+after rebuilding either base HTML. The browser reports have per-seed controls.
+The single-file December report includes representative static figures.
+
+For the V0, V1 and V2 recovery heatmaps run the following before the final
+report update. The first command checks all raw and averaged synthetic
+trajectories and validates first hits and checkpoints against the V0.5 archives.
+
+```bash
+python -m outputs.analysis.scripts.lp_visits --workers 1
+python -m outputs.analysis.scripts.plot_lp_visits
+python -m outputs.analysis.scripts.zo_report
+```
+
+## RedPajama hybrid validation
+
+The hybrid starts V0.5 after 5, 10, 25, 50 or 100 archived V1 fits. It uses
+the last V1 mixture or the LP prefix mean. Both reported mixtures use only
+refinement updates after the switch. Each setting uses the original ten
+starts, 128 merges and a 200-fit cap. Odd switches consume 199 fits.
+Reproducing the analysis needs the three archived V0.5 runs, the original
+LP paths and the three 2 pp RedPajama grids.
+
+Run on a compute node with the shared environment. The benchmark skips
+completed archives. Use a single consistent sample split and configuration
+in outputs/hybrid_real. The final command writes the browser report.
+
+```bash
+samples=../simulation_replay/.cache/samples-18471-5000
+python -m bpe_replay.hybrid_real --samples "$samples" --workers 1
+python -m outputs.analysis.scripts.rp_full_checks --samples "$samples"
+python -m outputs.analysis.scripts.rp_early --samples "$samples"
+python -m outputs.analysis.scripts.rp_hybrid_report
+```
+
+The fresh-draw metric uses the same three verification draws per seed as
+the V0.5 benchmark. The full-panel check rounds shares to 500 units to keep
+the total byte count in range of the native backend. Checkpoint curves
+follow the original 200-fit schedules, including their partial prefixes.

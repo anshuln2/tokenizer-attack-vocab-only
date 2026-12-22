@@ -1,0 +1,58 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How does recovery change with the target mixture?</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1550px;background:#f0f5f7;color:#15334a;padding:2% 3%;font:16px/1.55 system-ui}
+p{max-width:98ch}h1,h2,h3{line-height:1.2;margin:.6em 0}h1{font-size:clamp(26px,3vw,41px)}
+section,nav{background:white;border:1px solid #d5e1e7;padding:1.15rem;border-radius:12px;margin:1rem 0}
+nav,.tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap}nav{position:sticky;top:0;z-index:3;padding:10px}
+section{scroll-margin-top:140px}a,b,strong,small{color:#005d62}button,select{background:#fff;color:#004754;border:1px solid #8da6af;border-radius:6px;font:inherit;padding:4px 10px;cursor:pointer}
+img{width:100%;display:block}#paths{aspect-ratio:16/8.5}#strips{aspect-ratio:14/8}
+small{font-weight:700;letter-spacing:.09em}#scores{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:10px}#scores div{border-left:3px solid #488297;background:#f3f8fa;padding:8px 12px}
+@media(max-width:760px){nav{position:static}}
+</style>
+<small>SYNTHETIC BPE &nbsp; / &nbsp; 24 LEARNED SPELLINGS &nbsp; / &nbsp; 2,000 MOVES</small>
+<h1>Does averaging still recover the vocabulary when the target changes?</h1>
+<p>We changed the mixture used to train the target vocabulary while keeping the three reference panels fixed. Select a target in Garden / Sailing / Weather percentages. The seed stays the same as you switch targets. The original 50 / 30 / 20 experiment provides the control.</p>
+<nav><label>Target <select id="target"></select></label>
+<button id="prev">← Previous</button><label>Seed <select id="seed"></select></label><button id="next">Next →</button>
+<a href="#overview">All targets</a> · <a href="#trajectories">Trajectories</a> · <a href="#visits">Recovery</a> · <a href="#fields">Fields</a> · <a href="#design">Design</a></nav>
+<section id="overview"><h2>Five targets on the same panels</h2>
+<a href="../plots/mixtures/overview.webp" target="_blank"><img src="../plots/mixtures/overview.webp" alt="Five mismatch landscapes above current and mean results by seed"></a>
+<p>White outlines the exact-match region. Each grid has 5,151 points. In the strips below each map, columns are seeds 7301 through 7310 from left to right. The top group scores the last mixture, the lower group scores its cumulative average. Gray cells await all 2,000 moves. Grid counts describe the sampled locations on the simplex, not the precise area of the solution region.</p></section>
+<section id="trajectories"><h2>Where do the current mixture and its average go?</h2>
+<div class="tools"><label>View <select id="view"><option value="full">Full simplex</option><option value="late">Zoom · last 500 moves</option></select></label><strong id="status"></strong></div>
+<a id="pathsLink" target="_blank"><img id="paths" alt="Current mixtures and cumulative averages for V1, V2 and V3 with 8 and 80 proposals per move"></a>
+<p>The top row follows actual updates. The bottom row averages all post-update mixtures through each step, including earlier history in the zoom. The circle marks the start of the view. The zoom can clip excursions. Click a plot to enlarge it.</p>
+<p>The white contour approximates the exact-match region on the 1 percentage point grid. Pale arrows show the mean sampled update when available. V3 uses the V2 field. The full view displays arrows at 3 point intervals and the zoom shows every grid location. Steps shorter than 0.025 points are hidden.</p>
+</section>
+<section id="visits"><h2>When do we recover all 24 spellings?</h2>
+<a id="stripsLink" target="_blank"><img id="strips" alt="Colorblind-friendly mismatch strips showing current and averaged estimates over ten matched seeds"></a>
+<p>Each group contains ten strips in seed order from 7301 through 7310. Gray indicates moves without a saved result. Counts below include only runs that reached 2,000 moves for the selected target.</p>
+<div id="scores"></div></section>
+<section id="fields"><h2>How does the one-step field change?</h2>
+<div id="mixField"></div><script src="mixture_field.js"></script></section>
+<section id="design"><h2>What stayed fixed?</h2>
+<p>V1 and V2 take one sampled LP proposal per update. V3 freezes the current mixture and averages 8 or 80 independent V2 proposals before moving. Every proposal uses 900 notes and each chain aims for 2,000 moves. That costs 2,000 proposals for V1 and V2, 16,000 for V3 with K = 8 and 160,000 for K = 80.</p>
+<p>We train each target with exact panel weights and use the learned spellings for recovery. We score the current mixture and its running average separately by deterministic full-panel BPE, rounding the shares to a million units. Any mixture recovering the target vocabulary counts as a solution. These checks never guide updates.</p>
+<p><a href="v3.html#moves">Original V3 comparison</a> · <a href="lp_dense.html">Original one-step fields</a></p></section>
+<script>
+(()=>{
+ const rows={"34_33_33": {"grid": 2, "field": true, "done": [10, 10, 10, 10], "hits": [[0, 0], [0, 0], [0, 0], [0, 0]]}, "20_50_30": {"grid": 119, "field": true, "done": [10, 10, 10, 10], "hits": [[0, 0], [0, 0], [0, 0], [0, 0]]}, "30_20_50": {"grid": 60, "field": true, "done": [10, 10, 10, 10], "hits": [[8, 10], [6, 10], [0, 4], [4, 4]]}, "70_20_10": {"grid": 11, "field": true, "done": [10, 10, 10, 10], "hits": [[3, 10], [2, 10], [6, 10], [10, 10]]}, "50_30_20": {"grid": 41, "field": true, "done": [10, 10, 10, 10], "hits": [[1, 10], [2, 10], [0, 0], [0, 0]]}},names=["V1", "V2", "V3 \u00b7 K = 8", "V3 \u00b7 K = 80"],el=id=>document.getElementById(id),target=el('target'),seed=el('seed');
+ for(const key of Object.keys(rows))target.add(new Option(key.replaceAll('_',' / '),key));
+ for(let i=7301;i<=7310;i++)seed.add(new Option(i,i));
+ seed.value='7303';
+ function show(id,file){el(id+'Link').href=el(id).src='../plots/mixtures/'+file+'.webp'}
+ function paths(){show('paths',target.value+'_'+el('view').value+'_'+seed.value)}
+ function step(n){seed.selectedIndex=(seed.selectedIndex+n+10)%10;paths()}
+ function change(){
+   const tag=target.value,r=rows[tag];
+   paths();show('strips',tag+'_loss');
+   el('status').textContent=r.grid+' of 5,151 grid points match · '+(r.field?'Mean field available':'Mean field pending');
+   el('scores').innerHTML=names.map((name,i)=>'<div><strong>'+name+'</strong><br>'+(r.done[i]?'Final '+r.hits[i][0]+'/'+r.done[i]+' · Mean '+r.hits[i][1]+'/'+r.done[i]:'Pending')+'</div>').join('');
+   if(window.drawMixtureField)window.drawMixtureField(tag);
+   else el('mixField').textContent='The interactive field viewer is pending.';
+ }
+ target.onchange=change;seed.onchange=el('view').onchange=paths;
+ el('prev').onclick=()=>step(-1);el('next').onclick=()=>step(1);change();
+})();
+</script></html>

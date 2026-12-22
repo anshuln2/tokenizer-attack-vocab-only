@@ -1,0 +1,48 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BPE mixture trajectories</title>
+<style>
+body{margin:0 auto;max-width:1100px;padding:16px;background:#f3f6f8;color:#162d44;font:16px/1.5 system-ui}
+h1{font-size:22px;margin:0 0 12px}nav{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:8px 0}
+button,a{font:inherit;font-size:14px;color:#125b60;background:white;border:1px solid #bed3da;padding:6px 10px;border-radius:7px;cursor:pointer}
+button:hover{border-color:#157971}button[aria-pressed=true]{background:#095f5e;color:white}
+img{width:100%;display:block;border-radius:12px}p{margin:10px 0}small{color:#475d74}
+</style>
+<a href="dynamics.html" style="float:right">Update dynamics ↗</a><h1>Mixture trajectories α</h1>
+<nav id="settings" aria-label="Setting"></nav>
+<nav id="seeds" aria-label="Seed"><strong>Seed</strong></nav>
+<p id="caption" aria-live="polite"></p>
+<img id="plot" alt="Mixture trajectories">
+<p id="errors"></p>
+<small>Top row shows individual estimates. Bottom row shows their running average. Purple to yellow indicates time on a log scale. The star marks the true mixture.</small>
+<script>
+const runs=[{"title": "Synthetic · η = 0.001", "steps": 2000, "errors": [16.95, 14.78, 15.41], "images": {"7301": "../plots/alpha_syn0.001_7301.webp", "7302": "../plots/alpha_syn0.001_7302.webp", "7303": "../plots/alpha_syn0.001_7303.webp", "7304": "../plots/alpha_syn0.001_7304.webp", "7305": "../plots/alpha_syn0.001_7305.webp", "7306": "../plots/alpha_syn0.001_7306.webp", "7307": "../plots/alpha_syn0.001_7307.webp", "7308": "../plots/alpha_syn0.001_7308.webp", "7309": "../plots/alpha_syn0.001_7309.webp", "7310": "../plots/alpha_syn0.001_7310.webp"}}, {"title": "Synthetic · η = 0.01", "steps": 2000, "errors": [10.86, 7.0, 8.06], "images": {"7301": "../plots/alpha_syn0.01_7301.webp", "7302": "../plots/alpha_syn0.01_7302.webp", "7303": "../plots/alpha_syn0.01_7303.webp", "7304": "../plots/alpha_syn0.01_7304.webp", "7305": "../plots/alpha_syn0.01_7305.webp", "7306": "../plots/alpha_syn0.01_7306.webp", "7307": "../plots/alpha_syn0.01_7307.webp", "7308": "../plots/alpha_syn0.01_7308.webp", "7309": "../plots/alpha_syn0.01_7309.webp", "7310": "../plots/alpha_syn0.01_7310.webp"}}, {"title": "Synthetic · η = 1", "steps": 2000, "errors": [2.14, 1.39, 1.5], "images": {"7301": "../plots/alpha_7301.webp", "7302": "../plots/alpha_7302.webp", "7303": "../plots/alpha_7303.webp", "7304": "../plots/alpha_7304.webp", "7305": "../plots/alpha_7305.webp", "7306": "../plots/alpha_7306.webp", "7307": "../plots/alpha_7307.webp", "7308": "../plots/alpha_7308.webp", "7309": "../plots/alpha_7309.webp", "7310": "../plots/alpha_7310.webp"}}, {"title": "RedPajama · copied 1,000 · η = 1", "steps": 200, "errors": [3.44, 2.37, 2.3], "images": {"7301": "../plots/alpha_copies1000_7301.webp", "7302": "../plots/alpha_copies1000_7302.webp", "7303": "../plots/alpha_copies1000_7303.webp", "7304": "../plots/alpha_copies1000_7304.webp", "7305": "../plots/alpha_copies1000_7305.webp", "7306": "../plots/alpha_copies1000_7306.webp", "7307": "../plots/alpha_copies1000_7307.webp", "7308": "../plots/alpha_copies1000_7308.webp", "7309": "../plots/alpha_copies1000_7309.webp", "7310": "../plots/alpha_copies1000_7310.webp"}}, {"title": "RedPajama · independent 1,000 · η = 1", "steps": 200, "errors": [5.86, 2.79, 1.46], "images": {"7301": "../plots/alpha_independent1000_7301.webp", "7302": "../plots/alpha_independent1000_7302.webp", "7303": "../plots/alpha_independent1000_7303.webp", "7304": "../plots/alpha_independent1000_7304.webp", "7305": "../plots/alpha_independent1000_7305.webp", "7306": "../plots/alpha_independent1000_7306.webp", "7307": "../plots/alpha_independent1000_7307.webp", "7308": "../plots/alpha_independent1000_7308.webp", "7309": "../plots/alpha_independent1000_7309.webp", "7310": "../plots/alpha_independent1000_7310.webp"}}, {"title": "RedPajama · independent 5,000 · η = 1", "steps": 200, "errors": [4.74, 3.14, 3.32], "images": {"7301": "../plots/alpha_independent5000_7301.webp", "7302": "../plots/alpha_independent5000_7302.webp", "7303": "../plots/alpha_independent5000_7303.webp", "7304": "../plots/alpha_independent5000_7304.webp", "7305": "../plots/alpha_independent5000_7305.webp", "7306": "../plots/alpha_independent5000_7306.webp", "7307": "../plots/alpha_independent5000_7307.webp", "7308": "../plots/alpha_independent5000_7308.webp", "7309": "../plots/alpha_independent5000_7309.webp", "7310": "../plots/alpha_independent5000_7310.webp"}}];
+const $=id=>document.getElementById(id);
+const seeds=Object.keys(runs[0].images);
+const params=new URLSearchParams(location.hash.slice(1));
+let setting=Number(params.get('setting'))||0, seed=params.get('seed');
+if(!Number.isInteger(setting)||!runs[setting]) setting=0;
+if(!seeds.includes(seed)) seed='7304';
+function buttons(id,labels,choose){
+  return labels.map((label,i)=>{
+    const b=document.createElement('button');
+    b.textContent=label;
+    b.onclick=()=>{choose(i);render()};
+    $(id).append(b);
+    return b;
+  });
+}
+const tabs=buttons('settings',runs.map(r=>r.title.replace('RedPajama · ','RP ' ).replace(/(\d,000) · η = 1$/,'$1')),i=>setting=i);
+const pages=buttons('seeds',seeds,i=>seed=seeds[i]);
+function render(){
+  const r=runs[setting];
+  tabs.forEach((b,i)=>b.setAttribute('aria-pressed',i===setting));
+  pages.forEach((b,i)=>b.setAttribute('aria-pressed',seeds[i]===seed));
+  $('caption').textContent=r.title+' · Seed '+seed+' · '+r.steps.toLocaleString()+' updates';
+  $('plot').alt=$('caption').textContent;
+  $('plot').src=r.images[seed];
+  $('errors').textContent='Final running average MAE across ten seeds (percentage points) — '+r.errors.map((v,j)=>'V'+j+'  '+v.toFixed(2)).join('   ·   ');
+  if(location.protocol!=='file:') history.replaceState(null,'','#setting='+setting+'&seed='+seed);
+}
+render();
+</script></html>
